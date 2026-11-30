@@ -6,7 +6,7 @@ services:
     region: singapore
     branch: main
     buildCommand: npm ci
-    startCommand: npm start
+    startCommand: npm run db:seed && npm start
     healthCheckPath: /api/health
     initialDeployHook: npm run db:seed
     autoDeployTrigger: checksPass
