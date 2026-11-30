@@ -20,10 +20,18 @@ services:
       - key: MONGO_DB
         value: civicfix
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: civicfix-db-recovery
+          property: connectionString
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
       - key: TRUST_PROXY
         value: "1"
+
+databases:
+  - name: civicfix-db-recovery
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
