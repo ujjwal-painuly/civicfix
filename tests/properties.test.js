@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { MinPriorityQueue, buildGraph, dijkstra } = require('../src/services/graph');
-const { selectRepairsDP, scoreIssue } = require('../src/services/optimizer');
+const { selectRepairsDP, selectRepairsWithHoursDP, scoreIssue } = require('../src/services/optimizer');
 const { planCrewRoute } = require('../src/services/routePlanner');
 
 // Seeded PRNG (mulberry32) so a failing random case is reproducible, never flaky.
@@ -141,4 +141,49 @@ test('route planner returns an empty plan when nothing is selected', () => {
   const plan = planCrewRoute(graph, 'A', []);
   assert.deepEqual(plan.routeNodeIds, ['A']);
   assert.equal(plan.totalDistanceKm, 0);
+});
+
+
+test('two-resource knapsack DP matches brute-force optimum for budget and crew hours', () => {
+  const rand = rng(6);
+  const now = new Date('2026-10-28T00:00:00Z');
+
+  for (let round = 0; round < 60; round++) {
+    const n = randInt(rand, 1, 10);
+    const issues = Array.from({ length: n }, (_, i) => ({
+      _id: `two-resource-${i}`,
+      estimatedCost: (randInt(rand, 1, 12) - 1) * 1000 + randInt(rand, 1, 1000),
+      estimatedHours: randInt(rand, 1, 8),
+      severity: randInt(rand, 1, 5),
+      createdAt: new Date(now - randInt(rand, 0, 40) * 86_400_000)
+    }));
+    const budget = randInt(rand, 1, 50) * 1000 + randInt(rand, 0, 999);
+    const budgetCapacity = Math.floor(budget / 1000);
+    const maxCrewHours = randInt(rand, 1, 14);
+    let best = 0;
+
+    for (let mask = 0; mask < 1 << n; mask++) {
+      let costUnits = 0;
+      let hours = 0;
+      let value = 0;
+
+      for (let i = 0; i < n; i++) {
+        if (!(mask & (1 << i))) continue;
+        costUnits += Math.max(1, Math.ceil(issues[i].estimatedCost / 1000));
+        hours += Math.max(1, Math.ceil(Number(issues[i].estimatedHours) || 1));
+        value += scoreIssue(issues[i], now);
+      }
+
+      if (costUnits <= budgetCapacity && hours <= maxCrewHours) {
+        best = Math.max(best, value);
+      }
+    }
+
+    const plan = selectRepairsWithHoursDP(issues, budget, maxCrewHours, now);
+    assert.equal(plan.priorityScore, best, `round ${round}: DP value must match brute-force optimum`);
+    assert.ok(plan.totalCost <= budget, `round ${round}: plan must stay within budget`);
+    assert.ok(plan.totalHours <= maxCrewHours, `round ${round}: plan must stay within crew hours`);
+    assert.equal(plan.totalHours, plan.selected.reduce((sum, issue) => sum + issue.estimatedHours, 0));
+    assert.equal(new Set(plan.selected.map((issue) => issue._id)).size, plan.selected.length);
+  }
 });
