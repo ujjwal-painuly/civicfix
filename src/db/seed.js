@@ -48,8 +48,34 @@ async function seed() {
   for (const [a,b,distance] of edges) {
     await query(`INSERT INTO graph_edges (source_node_id,target_node_id,distance_km,is_closed) VALUES ($1,$2,$3,FALSE) ON CONFLICT (source_node_id,target_node_id) DO UPDATE SET distance_km=EXCLUDED.distance_km`, [a,b,distance]);
   }
-  const adminHash = await bcrypt.hash(adminPassword, 12);
-  await query(`INSERT INTO users (name,email,password_hash,role) VALUES ($1,$2,$3,'admin') ON CONFLICT (email) DO UPDATE SET name=EXCLUDED.name,password_hash=EXCLUDED.password_hash,role='admin',token_version=users.token_version+1`, ['CivicFix Local Admin',adminEmail,adminHash]);
+  const existingAdmin = await query(
+    'SELECT id, password_hash FROM users WHERE email=$1',
+    [adminEmail]
+  );
+
+  if (existingAdmin.rowCount === 0) {
+    const adminHash = await bcrypt.hash(adminPassword, 12);
+    await query(
+      `INSERT INTO users (name,email,password_hash,role) VALUES ($1,$2,$3,'admin')`,
+      ['CivicFix Local Admin', adminEmail, adminHash]
+    );
+  } else {
+    const passwordIsUnchanged = await bcrypt.compare(adminPassword, existingAdmin.rows[0].password_hash);
+    if (passwordIsUnchanged) {
+      // Keep active admin sessions valid when the seed runs during a normal restart.
+      await query(
+        `UPDATE users SET name=$1, role='admin' WHERE id=$2`,
+        ['CivicFix Local Admin', existingAdmin.rows[0].id]
+      );
+    } else {
+      // A real credential change must revoke any sessions signed with the old password.
+      const adminHash = await bcrypt.hash(adminPassword, 12);
+      await query(
+        `UPDATE users SET name=$1, password_hash=$2, role='admin', token_version=token_version+1 WHERE id=$3`,
+        ['CivicFix Local Admin', adminHash, existingAdmin.rows[0].id]
+      );
+    }
+  }
   const crewRows = [
     ['Road Repair Crew','Road surfaces','depot'],['Electrical Crew','Streetlights','north-junction'],['Water Services Crew','Water infrastructure','clinic'],['Accessibility Crew','Sidewalks and ramps','west-gate']
   ];
