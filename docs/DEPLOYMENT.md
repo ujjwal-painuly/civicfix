@@ -27,7 +27,7 @@ The canonical Render URL for this repository is **[https://civicfix-7q99.onrende
 The root `render.yaml` describes the intended Node web service setup: health check `/api/health`, generated `JWT_SECRET`, deploys after configured CI checks, and a one-time initial seed hook. It uses the Singapore region to match the current service. Existing manually configured Render services may not sync all Blueprint settings automatically; verify their dashboard settings separately.
 
 1. Open the [Render Dashboard](https://dashboard.render.com/).
-2. Choose **New → Blueprint** and connect `ayushpainuly1234-ui/civicfix`.
+2. Choose **New → Blueprint** and connect `ujjwal-painuly/civicfix`.
 3. Review the detected service. Do not change the repo or branch; the service uses `main`.
 4. When prompted for unsynced environment variables, supply the secret values below.
 5. Apply the Blueprint, then monitor the build, deploy and initial seed-hook logs.
