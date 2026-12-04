@@ -6,7 +6,8 @@ services:
     region: singapore
     branch: main
     buildCommand: npm ci
-    startCommand: npm run db:seed && npm start
+    # Database seeding runs once through initialDeployHook, not on every process restart.
+    startCommand: npm start
     healthCheckPath: /api/health
     initialDeployHook: npm run db:seed
     autoDeployTrigger: checksPass
