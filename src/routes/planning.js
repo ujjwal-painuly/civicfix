@@ -8,6 +8,73 @@ const { planCrewRoute } = require('../services/routePlanner');
 const { auditEvent } = require('../services/audit');
 const router = express.Router();
 
+router.get('/demo', async (req, res, next) => {
+  try {
+    const budget = req.query.budget === undefined ? 50000 : Number(req.query.budget);
+    const maxCrewHours = req.query.maxCrewHours === undefined ? 40 : Number(req.query.maxCrewHours);
+    const startNodeId = String(req.query.startNodeId || 'depot');
+    if (!Number.isInteger(budget) || budget < 1000 || budget > 5000000) {
+      return res.status(400).json({ error: 'Budget must be an integer between ₹1,000 and ₹5,000,000.' });
+    }
+    if (!Number.isInteger(maxCrewHours) || maxCrewHours < 1 || maxCrewHours > 80) {
+      return res.status(400).json({ error: 'Crew hours must be an integer between 1 and 80.' });
+    }
+
+    const [nodeResult, edgeResult] = await Promise.all([
+      query('SELECT id,name,zone,kind,map_x,map_y FROM graph_nodes'),
+      query('SELECT source_node_id,target_node_id,distance_km,is_closed FROM graph_edges')
+    ]);
+    if (!nodeResult.rows.some((node) => node.id === startNodeId)) {
+      return res.status(400).json({ error: 'Select a valid crew start location.' });
+    }
+
+    const graph = buildGraph(nodeResult.rows, edgeResult.rows);
+    const reports = await getMongoDb().collection('reports')
+      .find({ status: { $ne: 'Resolved' } })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray();
+    const fromStart = shortestPathsFrom(graph, startNodeId).distances;
+    const reachableReports = reports.filter((issue) => Number.isFinite(fromStart.get(issue.nodeId) ?? Infinity));
+    const optimised = selectRepairsWithHoursDP(reachableReports, budget, maxCrewHours);
+    const plannedRoute = planCrewRoute(graph, startNodeId, optimised.selected);
+    const selectedReports = plannedRoute.orderedReports.map((issue) => ({
+      id: String(issue._id),
+      title: issue.title,
+      category: issue.category,
+      nodeId: issue.nodeId,
+      locationName: issue.locationName,
+      severity: issue.severity,
+      estimatedCost: issue.estimatedCost,
+      estimatedHours: issue.estimatedHours,
+      priorityScore: scoreIssue(issue)
+    }));
+    const nodesById = new Map(nodeResult.rows.map((node) => [node.id, node]));
+    const routeNodes = plannedRoute.routeNodeIds.map((id) => nodesById.get(id)).filter(Boolean);
+
+    // This endpoint is intentionally read-only: it neither saves a planning run nor writes audit events.
+    res.json({
+      demo: true,
+      budget,
+      totalCost: optimised.totalCost,
+      budgetRemaining: budget - optimised.totalCost,
+      maxCrewHours,
+      totalHours: optimised.totalHours,
+      hoursRemaining: maxCrewHours - optimised.totalHours,
+      priorityScore: optimised.priorityScore,
+      totalDistanceKm: plannedRoute.totalDistanceKm,
+      selectedReports,
+      routeNodes,
+      legs: plannedRoute.legs,
+      excludedUnreachable: reports.length - reachableReports.length,
+      routeMethod: plannedRoute.method,
+      note: plannedRoute.method === 'held-karp-exact'
+        ? 'Read-only preview: repairs are selected with 0/1 knapsack DP, then ordered exactly with Held-Karp bitmask DP over Dijkstra shortest-path distances. The route is open and does not return to the depot.'
+        : 'Read-only preview: repairs are selected with 0/1 knapsack DP. Too many stops for exact search, so the order uses a nearest-neighbour heuristic and is not guaranteed optimal.'
+    });
+  } catch (error) { next(error); }
+});
+
 router.post('/optimize', requireAdmin, async (req, res, next) => {
   try {
     const budget = Number(req.body.budget);
