@@ -32,7 +32,15 @@ function setUser(user) {
   $('#auth-open').classList.toggle('hidden', !!user);
   $('#logout-button').classList.toggle('hidden', !user);
   $('#report-section').classList.toggle('hidden', !user);
-  $('#planner').classList.toggle('hidden', !user || user.role !== 'admin');
+  $('#planner').classList.remove('hidden');
+  const plannerNote = $('#planner-access-note');
+  if (plannerNote) plannerNote.textContent = user?.role === 'admin'
+    ? 'Admin mode: this run will be saved to planning history. You can also manage reports and road closures.'
+    : 'Public read-only preview: try different budgets and crew-hour limits. Sign in as an admin to save plans or change reports and roads.';
+  const plannerButton = $('#planner-form button[type="submit"]');
+  if (plannerButton) plannerButton.innerHTML = user?.role === 'admin'
+    ? 'Save repair plan <span>→</span>'
+    : 'Preview repair plan <span>→</span>';
   $('#map-hint').textContent = user?.role === 'admin' ? 'Admin mode: click a road segment to toggle its closure.' : 'Sign in as admin to toggle road closures.';
   renderReports();
 }
@@ -136,7 +144,7 @@ function renderPlan(plan) {
   const selected = plan.selectedReports || [];
   const list = selected.length ? `<div class="selected-list">${selected.map((report, index) => `<div class="selected-row"><span class="selected-number">${String(index + 1).padStart(2, '0')}</span><div><strong>${esc(report.title)}</strong><small>${esc(report.locationName || report.nodeId)} · Severity ${report.severity}/5</small></div><span class="selected-cost">${money(report.estimatedCost)}</span></div>`).join('')}</div>` : '<p class="plan-note">No open reports fit within this budget and the current reachable road network.</p>';
   const stopNames = (plan.routeNodes || []).map((node) => node.name).join(' → ');
-  $('#plan-result').innerHTML = `<div class="panel-title-row"><div><span class="panel-kicker">PLAN #${plan.planId}</span><h3>Repair run proposed</h3></div><span class="pill pill-lime">DP + DIJKSTRA</span></div>
+  $('#plan-result').innerHTML = `<div class="panel-title-row"><div><span class="panel-kicker">${plan.demo ? 'READ-ONLY DEMO PREVIEW' : 'PLAN #' + plan.planId}</span><h3>${plan.demo ? 'Sample repair plan' : 'Repair run proposed'}</h3></div><span class="pill pill-lime">DP + DIJKSTRA</span></div>
     <div class="plan-summary"><div class="plan-stat"><span>Selected cost</span><strong>${money(plan.totalCost)}</strong></div><div class="plan-stat"><span>Budget left</span><strong>${money(plan.budgetRemaining)}</strong></div><div class="plan-stat"><span>Route distance</span><strong>${Number(plan.totalDistanceKm).toFixed(1)} km</strong></div><div class="plan-stat"><span>Crew hours used</span><strong>${Number(plan.totalHours || 0)} / ${Number(plan.maxCrewHours || 0)} h</strong></div></div>
     <div class="panel-kicker">SELECTED REPAIRS (${selected.length})</div>${list}
     <div class="panel-kicker">ROUTE ORDER</div><p class="plan-note">${esc(stopNames || 'No route required')}.</p>
@@ -252,8 +260,18 @@ $('#planner-form').addEventListener('submit', async (event) => {
   const payload = Object.fromEntries(new FormData(event.currentTarget).entries()); payload.budget = Number(payload.budget); payload.maxCrewHours = Number(payload.maxCrewHours);
   const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Optimising…';
   try {
-    const result = await api('/api/planning/optimize', { method: 'POST', body: JSON.stringify(payload) });
-    renderPlan(result); toast(`Plan ready: ${result.selectedReports.length} repair(s) selected.`);
+    const isAdmin = state.user?.role === 'admin';
+    const params = new URLSearchParams({
+      budget: String(payload.budget),
+      maxCrewHours: String(payload.maxCrewHours),
+      startNodeId: String(payload.startNodeId)
+    });
+    const result = await api(
+      isAdmin ? '/api/planning/optimize' : '/api/planning/demo?' + params.toString(),
+      isAdmin ? { method: 'POST', body: JSON.stringify(payload) } : { method: 'GET' }
+    );
+    renderPlan(result);
+    toast(`${isAdmin ? 'Plan saved' : 'Preview ready'}: ${result.selectedReports.length} repair(s) selected.`);
   } catch (error) { toast(error.message, true); }
   finally { button.disabled = false; button.innerHTML = 'Optimise repair plan <span>→</span>'; }
 });
