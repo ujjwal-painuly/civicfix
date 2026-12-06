@@ -26,7 +26,7 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 1. Create a citizen account and sign in.
 2. Submit an infrastructure report tied to a seeded map location.
 3. Browse reports and filter by status.
-4. Admin reviews status, changes road closures and runs a repair plan.
+4. Any visitor can preview a read-only repair plan; admins can additionally update report statuses, change road closures and save planning runs.
 5. Planner returns a budget-fitting repair selection plus a route through reachable locations.
 
 ## Try the live demo without an account
