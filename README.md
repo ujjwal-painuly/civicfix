@@ -4,7 +4,7 @@
 
 > **Live demo:** [Open CivicFix](https://civicfix-7q99.onrender.com) · [API health check](https://civicfix-7q99.onrender.com/api/health). This is the canonical Render URL for this repository; older Render slugs may refer to a different/suspended service. The free service can cold-start after inactivity, so use the manual smoke-check workflow before a demo. CivicFix uses fictional seeded data and is a portfolio project, not an official city service.
 
-**Quick links:** [Architecture](docs/ARCHITECTURE.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [API reference](#main-api-routes)
+**Quick links:** [Live app](https://civicfix-7q99.onrender.com) · [API health](https://civicfix-7q99.onrender.com/api/health) · [Public planner preview API](https://civicfix-7q99.onrender.com/api/planning/demo?budget=60000&maxCrewHours=40&startNodeId=depot) · [Architecture](docs/ARCHITECTURE.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [API reference](#main-api-routes)
 
 CivicFix is a portfolio-grade full-stack application for reporting local infrastructure issues and planning repair work with limited budget. It is designed around a practical operations problem: *given a set of community-reported issues, a repair budget and some closed roads, which issues should the team prioritise, and how can the team reach those sites?*
 
@@ -26,8 +26,17 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 1. Create a citizen account and sign in.
 2. Submit an infrastructure report tied to a seeded map location.
 3. Browse reports and filter by status.
-4. Admin reviews status, changes road closures and runs a repair plan.
+4. Any visitor can preview a read-only repair plan; admins can additionally update report statuses, change road closures and save planning runs.
 5. Planner returns a budget-fitting repair selection plus a route through reachable locations.
+
+## Try the live demo without an account
+
+1. Open the [CivicFix live app](https://civicfix-7q99.onrender.com) and scroll to **Make the budget count**.
+2. Change the repair budget or crew-hour limit and select **Preview repair plan**. The public preview runs the same graph, selection and route-ordering algorithms without creating a database record.
+3. Inspect the selected repairs, remaining budget, crew hours, route distance and route order.
+4. Create a citizen account only when you want to submit a report. Admin-only report updates, road closures and saved planning history remain protected.
+
+The [sample planner API response](https://civicfix-7q99.onrender.com/api/planning/demo?budget=60000&maxCrewHours=40&startNodeId=depot) is also available for reviewers who prefer to inspect JSON. The hosted Render service uses a free plan and may need a short cold start after inactivity.
 
 ## Technology stack
 

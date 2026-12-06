@@ -69,6 +69,21 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(badLimit.response.status, 400);
       const badStatus = await call('/api/reports?status=Unknown&page=1&limit=2');
       assert.equal(badStatus.response.status, 400);
+
+      const runsBefore = await query('SELECT COUNT(*)::int AS count FROM planning_runs');
+      const preview = await call('/api/planning/demo?budget=60000&maxCrewHours=40&startNodeId=depot');
+      assert.equal(preview.response.status, 200, JSON.stringify(preview.body));
+      assert.equal(preview.body.demo, true);
+      assert.ok(preview.body.totalCost <= preview.body.budget);
+      assert.ok(preview.body.totalHours <= preview.body.maxCrewHours);
+      assert.ok(Array.isArray(preview.body.selectedReports));
+      assert.ok(preview.body.selectedReports.every((report) => !Object.hasOwn(report, 'createdBy')));
+      assert.ok(['held-karp-exact', 'nearest-neighbour-heuristic'].includes(preview.body.routeMethod));
+      const runsAfter = await query('SELECT COUNT(*)::int AS count FROM planning_runs');
+      assert.equal(runsAfter.rows[0].count, runsBefore.rows[0].count, 'public preview must not persist a planning run');
+
+      const invalidPreview = await call('/api/planning/demo?budget=500&maxCrewHours=40&startNodeId=depot');
+      assert.equal(invalidPreview.response.status, 400);
     });
 
     await t.test('unsafe requests require a same-origin header', async () => {
