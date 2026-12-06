@@ -83,17 +83,18 @@
         </form>
       </section>
 
-      <section id="planner" class="section-block planner-layout hidden">
-        <div class="section-heading"><div><p class="eyebrow">DECISION SUPPORT / ADMIN</p><h2>Make the budget count.</h2><p class="section-subtitle">Choose a repair budget. Dynamic programming selects a high-priority set; graph algorithms find road routes for the selected stops.</p></div><span class="section-number">03 / OPTIMISE</span></div>
+      <section id="planner" class="section-block planner-layout">
+        <div class="section-heading"><div><p class="eyebrow">DECISION SUPPORT / LIVE DEMO</p><h2>Make the budget count.</h2><p class="section-subtitle">Try the repair optimiser with fictional demo reports. Preview runs are read-only; admins can save plans and manage the network.</p></div><span class="section-number">03 / OPTIMISE</span></div>
         <div class="planner-grid">
           <form id="planner-form" class="panel planner-controls"><div class="panel-title-row"><div><span class="panel-kicker">REPAIR PLAN</span><h3>Plan a crew run</h3></div><span class="pill pill-lime">0/1 DP</span></div>
             <label class="field">Starting depot<select name="startNodeId" id="planner-start" required></select></label>
             <label class="field">Available repair budget (₹)<input name="budget" type="number" min="1000" max="5000000" step="1000" value="50000" required></label>
             <label class="field">Crew working-hour limit<input name="maxCrewHours" type="number" min="1" max="80" step="1" value="40" required></label>
-            <div class="algorithm-note"><strong>How the planner works</strong><p>Two-constraint 0/1 knapsack DP selects high-urgency repairs within both the budget and crew-hour limit. Dijkstra supplies shortest-path distances. Up to 12 stops are ordered exactly with Held–Karp DP; larger plans use a nearest-neighbour heuristic and may not be globally optimal.</p></div>
-            <button class="button button-lime button-wide" type="submit">Optimise repair plan <span>→</span></button>
+            <div class="algorithm-note"><strong>How the planner works</strong><p>Two-constraint 0/1 knapsack DP selects repairs within the budget and crew-hour limit. Dijkstra computes reachable road distances. Up to 12 stops are ordered exactly with Held–Karp DP; larger plans use a nearest-neighbour heuristic and may not be globally optimal.</p></div>
+            <p class="planner-access-note" id="planner-access-note">Public read-only preview: try different budgets and crew-hour limits. Sign in as an admin to save plans or change reports and roads.</p>
+            <button class="button button-lime button-wide" type="submit">Preview repair plan <span>→</span></button>
           </form>
-          <div id="plan-result" class="panel plan-result"><div class="empty-plan"><span class="empty-plan-icon">⌁</span><h3>No plan yet</h3><p>Admin planning is restricted to the configured administrator account. Create a citizen account to try report submission.</p></div></div>
+          <div id="plan-result" class="panel plan-result"><div class="empty-plan"><span class="empty-plan-icon">⌁</span><h3>Try the planner</h3><p>Choose a budget and crew-hour limit, then preview a repair plan using the seeded demo reports. No account is required and preview runs are not saved.</p></div></div>
         </div>
       </section>
 
