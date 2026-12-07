@@ -8,8 +8,9 @@ async function connectMongo() {
   if (database) return database;
   await client.connect();
   database = client.db(mongoDb);
-  await database.collection('reports').createIndex({ createdAt: -1 });
-  await database.collection('reports').createIndex({ status: 1, severity: -1 });
+  await database.collection('reports').createIndex({ createdAt: -1, _id: -1 });
+  await database.collection('reports').createIndex({ status: 1, createdAt: -1, _id: -1 });
+  await database.collection('reports').createIndex({ severity: -1, createdAt: 1, _id: 1 });
   await database.collection('reports').createIndex({ nodeId: 1 });
   return database;
 }
