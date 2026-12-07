@@ -70,26 +70,26 @@ The report insert and PostgreSQL audit insert are not a distributed transaction.
 
 ### Repair planning
 
-1. Planner loads active issue reports and road-network data.
+1. Planner loads road-network data and at most 100 active reports. Candidates are ordered by severity descending, then oldest first, matching the severity-plus-bounded-age score ordering; the API reports both the evaluated and omitted counts.
 2. Dijkstra computes shortest paths while excluding closed roads.
-3. Unreachable reports are excluded from the candidate set.
-4. 0/1 knapsack selects a subset whose rounded-up repair costs stay under the configured budget.
+3. Unreachable reports are excluded from the evaluated candidate set.
+4. Two-constraint 0/1 knapsack selects a subset whose rounded-up repair costs and estimated on-site labour hours stay under the configured limits.
 5. Held–Karp bitmask DP orders up to 12 selected stops exactly using shortest-path distances. Larger stop sets use a reported nearest-neighbour heuristic.
-6. The API returns selected repairs, costs, scores, route legs and the route method.
+6. The API returns selected repairs, costs, scores, route legs, candidate counts and the route method. Travel time is not part of the repair-hour constraint; distance is reported separately.
 
 ## Algorithm trade-offs
 
 - **Dijkstra:** with a binary heap, typically `O((V + E) log V)`; appropriate because all road lengths are non-negative.
 - **Two-constraint 0/1 knapsack:** `O(nBH)` time, where `B` is the budget in ₹1,000 units (capped at 5,000) and `H` is crew-hour capacity (1–80). Reconstruction decisions also use `O(nBH)` memory. Repair costs are rounded up to avoid exceeding the budget.
 - **Held–Karp:** `O(2^k k^2)` time and `O(2^k k)` memory. It is exact for small `k), so the app caps exact ordering at 12 stops and discloses the heuristic fallback.
-- **Current simplification:** urgency is based on severity plus a bounded age bonus. The DP constrains both estimated repair cost and one crew's available work hours. It does not optimise travel cost in the selection objective or enforce crew-specialty constraints, multiple-crew schedules or time windows.
+- **Current simplifications:** urgency is based on severity plus a bounded age bonus. Only the 100 highest-ranked active candidates are evaluated per run. The DP constrains estimated repair cost and one crew's estimated on-site repair labour hours; travel time is not deducted from that hour budget. It does not optimise travel cost in the repair-selection objective or enforce crew-specialty constraints, multiple-crew schedules or time windows.
 
 ## Security boundaries
 
 - Passwords are stored as bcrypt hashes, not plaintext.
 - Signed session JWT is in an HttpOnly cookie, inaccessible to ordinary browser JavaScript.
 - Authentication routes are rate limited and Helmet adds security headers; bcrypt inputs are bounded to avoid accepting passwords through bcrypt's 72-byte truncation behaviour.
-- Sessions expire after 30 minutes. Each authenticated request reloads the user's current role and token version from PostgreSQL, enabling immediate revocation after role/version changes.
+- Sessions expire after 30 minutes. Each authenticated request reloads the user's current role and token version from PostgreSQL, enabling immediate revocation after role/version changes. Logout increments the account's token version, invalidating copied cookies and all other active sessions for that account.
 - State-changing requests require a same-origin custom header and reject mismatched Origin hosts. Structured audit events are written to PostgreSQL; persistence failures are logged but do not roll back business data.
 - Regular sign-up can only create a citizen account; admin-only endpoints have a separate role guard.
 - Environment secrets must never be committed. Production must use fresh values for `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`, plus least-privilege database credentials.
