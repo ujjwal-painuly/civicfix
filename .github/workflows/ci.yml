@@ -43,7 +43,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node --check scripts/smoke-test.js
+      - name: Check JavaScript syntax across the project
+        run: |
+          find src public scripts tests -type f -name '*.js' -print0 | xargs -0 -n1 node --check
       - run: npm test
       - run: npm run db:seed
       - run: npm run test:integration
