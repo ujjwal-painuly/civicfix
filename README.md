@@ -17,7 +17,9 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 - Admin dashboard to update report statuses and mark road segments as open or closed.
 - **Graph / Dijkstra:** models the road network as an adjacency list and uses a binary min-heap priority queue to find shortest paths while skipping closed roads.
 - **Dynamic programming / 0/1 knapsack:** chooses reachable repair issues with the highest urgency score while respecting both the repair budget and the single crew's available work hours. Costs are rounded up to ₹1,000 units.
-- **Route ordering:** up to 12 stops are ordered *exactly* with Held-Karp bitmask DP over Dijkstra shortest-path distances (open route, no return to depot); beyond 12 it falls back to a nearest-neighbour heuristic and says so in the API response (`routeMethod`). The planner considers a bounded single-crew hour capacity but still does not price travel distance into repair cost.
+- **Route ordering:** up to 12 stops are ordered *exactly* with Held-Karp bitmask DP over Dijkstra shortest-path distances (open route, no return to depot); beyond 12 it falls back to a nearest-neighbour heuristic and says so in the API response (`routeMethod`).
+- **Candidate scope:** each plan evaluates at most 100 active reports, ranked by severity and then age to avoid considering only the newest submissions. The API reports how many candidates were considered and omitted.
+- **Work-hour scope:** the hour constraint covers estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.
 - PostgreSQL stores users, crews, graph nodes/edges and planning history. MongoDB stores flexible citizen issue reports.
 - Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests.
 
@@ -158,7 +160,7 @@ civicfix/
 ## Security and limitations
 
 - Passwords are stored as bcrypt hashes, never plaintext.
-- JWT is stored in an HttpOnly, SameSite=Strict cookie with a 30-minute expiry. The server checks the current database role and `token_version` on each authenticated request so a role change or version bump invalidates old tokens. There is no refresh-token flow; users sign in again after expiry.
+- JWT is stored in an HttpOnly, SameSite=Strict cookie with a 30-minute expiry. The server checks the current database role and `token_version` on each authenticated request so a role change or version bump invalidates old tokens. Logout increments `token_version`, revoking copied cookies and all other active sessions for that account. There is no refresh-token flow; users sign in again after expiry.
 - State-changing API calls require a same-origin custom header and reject mismatched `Origin` hosts. This is defense in depth for this single-origin app; reassess it if the frontend and API split across origins or authentication changes.
 - This remains a learning project, not a security-audited production service. Implemented controls include same-origin mutation checks, rate limiting, short-lived versioned sessions, database-backed role checks, structured PostgreSQL audit events and PostgreSQL/MongoDB API integration tests. Still outstanding before any real civic-data use: independent security review, account recovery/email verification, reliable backups/restore drills, admin provisioning, monitoring, and privacy/moderation/data-retention policies. Review proxy and rate-limit settings for the actual hosting topology.
 - Reports are readable publicly in this demo. Never include private personal data in report text. A real deployment should define moderation, privacy and data-retention policies.
