@@ -39,8 +39,9 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
-app.use(optionalAuth);
+// Rate-limit API traffic before optional authentication can trigger a database lookup.
 app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 180, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api', optionalAuth);
 app.use('/api/auth', authRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
