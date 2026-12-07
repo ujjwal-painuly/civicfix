@@ -144,11 +144,18 @@ function renderPlan(plan) {
   const selected = plan.selectedReports || [];
   const list = selected.length ? `<div class="selected-list">${selected.map((report, index) => `<div class="selected-row"><span class="selected-number">${String(index + 1).padStart(2, '0')}</span><div><strong>${esc(report.title)}</strong><small>${esc(report.locationName || report.nodeId)} · Severity ${report.severity}/5</small></div><span class="selected-cost">${money(report.estimatedCost)}</span></div>`).join('')}</div>` : '<p class="plan-note">No open reports fit within this budget and the current reachable road network.</p>';
   const stopNames = (plan.routeNodes || []).map((node) => node.name).join(' → ');
+  const omitted = Number(plan.candidateReportsOmitted || 0);
+  const considered = Number(plan.candidateReportsConsidered || 0);
+  const candidateNote = omitted > 0
+    ? `The planner evaluated ${considered} highest-priority candidates. ${omitted} additional active report(s) were outside the ${Number(plan.candidateLimit || 100)}-report candidate limit.`
+    : `${considered} active report(s) were evaluated.`;
+  const hoursNote = 'The hour limit counts estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.';
   $('#plan-result').innerHTML = `<div class="panel-title-row"><div><span class="panel-kicker">${plan.demo ? 'READ-ONLY DEMO PREVIEW' : 'PLAN #' + plan.planId}</span><h3>${plan.demo ? 'Sample repair plan' : 'Repair run proposed'}</h3></div><span class="pill pill-lime">DP + DIJKSTRA</span></div>
-    <div class="plan-summary"><div class="plan-stat"><span>Selected cost</span><strong>${money(plan.totalCost)}</strong></div><div class="plan-stat"><span>Budget left</span><strong>${money(plan.budgetRemaining)}</strong></div><div class="plan-stat"><span>Route distance</span><strong>${Number(plan.totalDistanceKm).toFixed(1)} km</strong></div><div class="plan-stat"><span>Crew hours used</span><strong>${Number(plan.totalHours || 0)} / ${Number(plan.maxCrewHours || 0)} h</strong></div></div>
+    <div class="plan-summary"><div class="plan-stat"><span>Selected cost</span><strong>${money(plan.totalCost)}</strong></div><div class="plan-stat"><span>Budget left</span><strong>${money(plan.budgetRemaining)}</strong></div><div class="plan-stat"><span>Route distance</span><strong>${Number(plan.totalDistanceKm).toFixed(1)} km</strong></div><div class="plan-stat"><span>Repair hours used</span><strong>${Number(plan.totalHours || 0)} / ${Number(plan.maxCrewHours || 0)} h</strong></div></div>
     <div class="panel-kicker">SELECTED REPAIRS (${selected.length})</div>${list}
     <div class="panel-kicker">ROUTE ORDER</div><p class="plan-note">${esc(stopNames || 'No route required')}.</p>
-    <p class="plan-note">${esc(plan.note)}${plan.excludedUnreachable ? ` ${plan.excludedUnreachable} unreachable report(s) were excluded before optimisation.` : ''}</p>`;
+    <p class="plan-note">${esc(plan.note)}${plan.excludedUnreachable ? ` ${plan.excludedUnreachable} unreachable report(s) were excluded before optimisation.` : ''}</p>
+    <p class="plan-note">${esc(candidateNote)}</p><p class="plan-note">${esc(hoursNote)}</p>`;
 }
 
 async function loadReportsPage(reset = true) {
