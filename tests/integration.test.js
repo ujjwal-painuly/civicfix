@@ -79,6 +79,10 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.ok(Array.isArray(preview.body.selectedReports));
       assert.ok(preview.body.selectedReports.every((report) => !Object.hasOwn(report, 'createdBy')));
       assert.ok(['held-karp-exact', 'nearest-neighbour-heuristic'].includes(preview.body.routeMethod));
+      const activeReports = await getMongoDb().collection('reports').countDocuments({ status: { $in: ['Open', 'In progress'] } });
+      assert.equal(preview.body.candidateReportsConsidered + preview.body.candidateReportsOmitted, activeReports);
+      assert.equal(preview.body.candidateLimit, 100);
+      assert.equal(preview.body.workHoursModel, 'repair-labour-only');
       const runsAfter = await query('SELECT COUNT(*)::int AS count FROM planning_runs');
       assert.equal(runsAfter.rows[0].count, runsBefore.rows[0].count, 'public preview must not persist a planning run');
 
@@ -217,10 +221,12 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.ok(history.body.runs.some((run) => Number(run.id) === plan.body.planId));
     });
 
-    await t.test('incrementing token_version revokes existing sessions', async () => {
-      await query('UPDATE users SET token_version=token_version+1 WHERE id=$1', [userId]);
-      const revoked = await call('/api/auth/me', { cookie: citizenCookie });
-      assert.equal(revoked.response.status, 401);
+    await t.test('logout revokes copied session cookies', async () => {
+      const copiedCookie = citizenCookie;
+      const logout = await call('/api/auth/logout', { method: 'POST', cookie: citizenCookie });
+      assert.equal(logout.response.status, 204);
+      const replay = await call('/api/auth/me', { cookie: copiedCookie });
+      assert.equal(replay.response.status, 401, 'a copied JWT must stop working after logout');
     });
   } finally {
     if (reportId) await getMongoDb().collection('reports').deleteOne({ _id: new ObjectId(reportId) }).catch(() => {});
