@@ -7,6 +7,7 @@ const { selectRepairsWithHoursDP, scoreIssue } = require('../services/optimizer'
 const { planCrewRoute } = require('../services/routePlanner');
 const { auditEvent } = require('../services/audit');
 const router = express.Router();
+const MAX_PLANNING_CANDIDATES = 100;
 
 router.get('/demo', async (req, res, next) => {
   try {
@@ -29,11 +30,18 @@ router.get('/demo', async (req, res, next) => {
     }
 
     const graph = buildGraph(nodeResult.rows, edgeResult.rows);
-    const reports = await getMongoDb().collection('reports')
-      .find({ status: { $ne: 'Resolved' } })
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .toArray();
+    const activeReportFilter = { status: { $in: ['Open', 'In progress'] } };
+    const reportCollection = getMongoDb().collection('reports');
+    const [totalCandidateReports, reports] = await Promise.all([
+      reportCollection.countDocuments(activeReportFilter),
+      reportCollection.find(activeReportFilter)
+        // scoreIssue is severity * 100 + an age bonus capped at 30;
+        // severity descending, then oldest first, keeps the highest-scoring candidates.
+        .sort({ severity: -1, createdAt: 1, _id: 1 })
+        .limit(MAX_PLANNING_CANDIDATES)
+        .toArray()
+    ]);
+    const candidateReportsOmitted = Math.max(0, totalCandidateReports - reports.length);
     const fromStart = shortestPathsFrom(graph, startNodeId).distances;
     const reachableReports = reports.filter((issue) => Number.isFinite(fromStart.get(issue.nodeId) ?? Infinity));
     const optimised = selectRepairsWithHoursDP(reachableReports, budget, maxCrewHours);
@@ -67,6 +75,10 @@ router.get('/demo', async (req, res, next) => {
       routeNodes,
       legs: plannedRoute.legs,
       excludedUnreachable: reports.length - reachableReports.length,
+      candidateReportsConsidered: reports.length,
+      candidateReportsOmitted,
+      candidateLimit: MAX_PLANNING_CANDIDATES,
+      workHoursModel: 'repair-labour-only',
       routeMethod: plannedRoute.method,
       note: plannedRoute.method === 'held-karp-exact'
         ? 'Read-only preview: repairs are selected with 0/1 knapsack DP, then ordered exactly with Held-Karp bitmask DP over Dijkstra shortest-path distances. The route is open and does not return to the depot.'
@@ -89,7 +101,17 @@ router.post('/optimize', requireAdmin, async (req, res, next) => {
     ]);
     if (!startResult.rows.length) return res.status(400).json({ error: 'Select a valid crew start location.' });
     const graph = buildGraph(nodeResult.rows, edgeResult.rows);
-    const reports = await getMongoDb().collection('reports').find({ status: { $ne: 'Resolved' } }).sort({ createdAt: -1 }).limit(100).toArray();
+    const activeReportFilter = { status: { $in: ['Open', 'In progress'] } };
+    const reportCollection = getMongoDb().collection('reports');
+    const [totalCandidateReports, reports] = await Promise.all([
+      reportCollection.countDocuments(activeReportFilter),
+      reportCollection.find(activeReportFilter)
+        // Keep the bounded candidate set aligned with the urgency score, not newest-first.
+        .sort({ severity: -1, createdAt: 1, _id: 1 })
+        .limit(MAX_PLANNING_CANDIDATES)
+        .toArray()
+    ]);
+    const candidateReportsOmitted = Math.max(0, totalCandidateReports - reports.length);
     // One single-source Dijkstra from the depot answers reachability for every report at once.
     const fromStart = shortestPathsFrom(graph, startNodeId).distances;
     const reachableReports = reports.filter((issue) => Number.isFinite(fromStart.get(issue.nodeId) ?? Infinity));
@@ -110,6 +132,10 @@ router.post('/optimize', requireAdmin, async (req, res, next) => {
       priorityScore: optimised.priorityScore, totalDistanceKm: plannedRoute.totalDistanceKm,
       selectedReports: selected, routeNodes, legs: plannedRoute.legs,
       excludedUnreachable: reports.length - reachableReports.length,
+      candidateReportsConsidered: reports.length,
+      candidateReportsOmitted,
+      candidateLimit: MAX_PLANNING_CANDIDATES,
+      workHoursModel: 'repair-labour-only',
       routeMethod: plannedRoute.method,
       note: plannedRoute.method === 'held-karp-exact'
         ? 'Repairs are selected with 0/1 knapsack DP. The visiting order is solved exactly with Held-Karp bitmask DP over Dijkstra shortest-path distances (open route, no return to depot).'
