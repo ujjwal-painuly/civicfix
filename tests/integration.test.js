@@ -53,6 +53,7 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       const health = await call('/api/health');
       assert.equal(health.response.status, 200);
       assert.equal(health.body.status, 'ok');
+      assert.match(health.response.headers.get('cache-control') || '', /no-store/);
       const summary = await call('/api/dashboard/summary');
       assert.equal(summary.response.status, 200);
       assert.ok(summary.body.mappedLocations >= 10);
