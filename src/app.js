@@ -20,6 +20,9 @@ app.disable('x-powered-by');
 // Behind Render/Nginx every request shares the proxy IP, so rate limiting needs the real client IP.
 if (trustProxy) app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc: ["'self'", "https://fonts.googleapis.com"], fontSrc: ["'self'", "https://fonts.gstatic.com"], scriptSrc: ["'self'"], imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"], upgradeInsecureRequests: nodeEnv === 'production' ? [] : null } } }));
+// Count API requests before parsing request bodies or looking up optional sessions.
+// Rate-limit API traffic before optional authentication can trigger a database lookup.
+app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 180, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use((req, _res, next) => { req.requestId = randomUUID(); next(); });
@@ -39,8 +42,7 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
-// Rate-limit API traffic before optional authentication can trigger a database lookup.
-app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 180, standardHeaders: 'draft-7', legacyHeaders: false }));
+
 app.use('/api', optionalAuth);
 app.use('/api/auth', authRoutes);
 app.use('/api/reports', reportsRoutes);
