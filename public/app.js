@@ -280,7 +280,12 @@ $('#planner-form').addEventListener('submit', async (event) => {
     renderPlan(result);
     toast(`${isAdmin ? 'Plan saved' : 'Preview ready'}: ${result.selectedReports.length} repair(s) selected.`);
   } catch (error) { toast(error.message, true); }
-  finally { button.disabled = false; button.innerHTML = 'Optimise repair plan <span>→</span>'; }
+  finally {
+    button.disabled = false;
+    button.innerHTML = state.user?.role === 'admin'
+      ? 'Save repair plan <span>→</span>'
+      : 'Preview repair plan <span>→</span>';
+  }
 });
 
 async function boot() {
