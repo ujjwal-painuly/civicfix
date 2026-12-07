@@ -84,9 +84,11 @@ async function seed() {
   }
   const collection = getMongoDb().collection('reports');
   if (await collection.countDocuments() === 0) {
-    for (const report of sampleReports) {
+    for (const [index, report] of sampleReports.entries()) {
       const nodeName = nodes.find((n) => n[0] === report.nodeId)?.[1] || report.nodeId;
-      await collection.insertOne({ ...report, locationName: nodeName, status:'Open', createdBy:null, createdAt:new Date(Date.now() - Math.floor(Math.random()*20)*86_400_000), updatedAt:new Date() });
+      // Stable age spacing keeps seeded planner scores reproducible between fresh setups.
+      const createdAt = new Date(Date.now() - index * 2 * 86_400_000);
+      await collection.insertOne({ ...report, locationName: nodeName, status:'Open', createdBy:null, createdAt, updatedAt:new Date() });
     }
   }
   console.log('Seed complete. Configured administrator account updated.');
