@@ -58,10 +58,19 @@ router.post('/login', authLimiter, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/logout', async (req, res) => {
-  await auditEvent(req, 'auth.logout');
-  res.clearCookie(cookieName, { httpOnly: true, secure: nodeEnv === 'production', sameSite: 'strict', path: '/' });
-  res.status(204).end();
+router.post('/logout', async (req, res, next) => {
+  try {
+    // JWTs are otherwise valid until expiry. Bumping token_version also invalidates
+    // any copied session cookie; this simple model signs out all sessions for the account.
+    if (req.user) {
+      await query('UPDATE users SET token_version = token_version + 1 WHERE id=$1', [Number(req.user.sub)]);
+    }
+    await auditEvent(req, 'auth.logout');
+    res.clearCookie(cookieName, { httpOnly: true, secure: nodeEnv === 'production', sameSite: 'strict', path: '/' });
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get('/me', requireAuth, (req, res) => {
