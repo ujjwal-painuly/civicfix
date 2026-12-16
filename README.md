@@ -23,6 +23,7 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 - PostgreSQL stores users, crews, graph nodes/edges and planning history. MongoDB stores flexible citizen issue reports.
 - Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests.
 - **Request observability:** every response carries an `X-Request-Id`; API 404s and parser/server errors include the same ID in the JSON response, and unexpected server failures are logged with the ID without logging request bodies, cookies or query strings.
+- **Retry-safe report creation:** the browser sends an `Idempotency-Key` for each report submission and reuses it after an uncertain network failure. MongoDB enforces one report per user/key; identical retries replay the original report, while a different payload with the same key returns `409 Conflict`.
 
 ## Key user flows
 
@@ -101,7 +102,7 @@ The fast algorithm suite runs without databases and includes randomized property
 npm test
 ```
 
-The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. It also verifies request-ID propagation for malformed JSON and unknown API routes. Run it with both databases available and environment variables configured:
+The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. It also verifies request-ID propagation for malformed JSON and unknown API routes. It concurrently submits the same report three times and verifies exactly one insert, two replays, and a conflict when the same key is reused with a changed payload. Run it with both databases available and environment variables configured:
 
 ```bash
 npm run db:seed
@@ -111,6 +112,17 @@ npm run test:integration
 GitHub Actions provisions disposable PostgreSQL 16 and MongoDB 7 service containers on every push and pull request, seeds them, and runs both suites. The integration suite includes a bcrypt 72-byte password-boundary regression case and checks that failed logins are audited. These tests improve regression coverage; they are not a security audit or proof that the hosted service is production-ready.
 
 A separate **Live deployment smoke check** workflow is available via **Actions → Live deployment smoke check → Run workflow**. It waits for the configured live service to wake up, then checks the health endpoint, homepage, road graph and a paginated report response. It is an on-demand check, not an uptime guarantee.
+
+## Retry-safe report submission
+
+`POST /api/reports` accepts an optional `Idempotency-Key` header (8–128 characters; letters, numbers, dot, underscore, colon and hyphen). The browser creates one key for a new form payload and keeps it when the user retries the same payload after a network failure.
+
+- First accepted request: `201 Created`.
+- Retry with the same authenticated user, key and normalized payload: `200 OK`, same report ID, and `Idempotency-Replayed: true` response header.
+- Same user and key with a different payload: `409 Conflict`.
+- Invalid key format: `400 Bad Request`.
+
+MongoDB's partial unique compound index on `(createdBy, idempotencyKey)` is the concurrency boundary. A read-before-write check would still race; the unique index ensures only one concurrent request can insert. Requests without a key remain supported for API compatibility, but clients should send one when retries are possible. Keys are scoped to the authenticated user and are not exposed in report responses.
 
 ## Main API routes
 
