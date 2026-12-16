@@ -66,7 +66,7 @@ flowchart TD
 4. A structured audit event is separately written to PostgreSQL without report text, email, or password fields.
 5. The UI refreshes the issue board from the API.
 
-The report insert and PostgreSQL audit insert are not a distributed transaction. Audit persistence failures are logged and do not undo the already-committed report. A production service needing guaranteed audit delivery should add an outbox/reconciliation design rather than claim cross-store atomicity.
+The report insert and PostgreSQL audit insert are not a distributed transaction. Audit persistence failures are logged and do not undo the already-committed report. A production service needing guaranteed audit delivery should add an outbox/reconciliation design rather than claim cross-store atomicity. For retriable browser submissions, the report document can also carry a user-scoped idempotency key and payload hash; the MongoDB unique index makes the document insert and key reservation atomic.
 
 ### Repair planning
 
@@ -83,6 +83,16 @@ The report insert and PostgreSQL audit insert are not a distributed transaction.
 - **Two-constraint 0/1 knapsack:** `O(nBH)` time, where `B` is the budget in ₹1,000 units (capped at 5,000) and `H` is crew-hour capacity (1–80). Reconstruction decisions also use `O(nBH)` memory. Repair costs are rounded up to avoid exceeding the budget.
 - **Held–Karp:** `O(2^k k^2)` time and `O(2^k k)` memory. It is exact for small `k), so the app caps exact ordering at 12 stops and discloses the heuristic fallback.
 - **Current simplifications:** urgency is based on severity plus a bounded age bonus. Only the 100 highest-ranked active candidates are evaluated per run. The DP constrains estimated repair cost and one crew's estimated on-site repair labour hours; travel time is not deducted from that hour budget. It does not optimise travel cost in the repair-selection objective or enforce crew-specialty constraints, multiple-crew schedules or time windows.
+
+## Retry-safe report creation
+
+1. The browser creates an opaque `Idempotency-Key` for a new report payload. It retains that key if the request fails ambiguously and the user retries without changing the form values.
+2. The API validates and normalizes the report fields, then hashes the normalized payload with SHA-256. The key is scoped to the authenticated user's ID.
+3. MongoDB stores the key and payload hash on the report. A partial unique compound index on `(createdBy, idempotencyKey)` is the atomic concurrency guard; no read-before-write check is relied on for uniqueness.
+4. The first insert returns `201 Created`. A duplicate-key race loads the existing report: matching hash returns the same report with `200 OK` and `Idempotency-Replayed: true`; a different hash returns `409 Conflict`.
+5. The internal key and hash are omitted from report responses. Requests without a key remain supported for backwards compatibility, but are not protected from client retries.
+
+The idempotency record and report live in the same MongoDB document, so the report insert and key reservation are atomic within MongoDB. The separate PostgreSQL audit write is still best-effort and is not part of a distributed transaction. This design prevents duplicate report documents; it does not claim exactly-once delivery to external systems.
 
 ## Request tracing and operational diagnostics
 
