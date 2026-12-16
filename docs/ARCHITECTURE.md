@@ -84,6 +84,13 @@ The report insert and PostgreSQL audit insert are not a distributed transaction.
 - **Held–Karp:** `O(2^k k^2)` time and `O(2^k k)` memory. It is exact for small `k), so the app caps exact ordering at 12 stops and discloses the heuristic fallback.
 - **Current simplifications:** urgency is based on severity plus a bounded age bonus. Only the 100 highest-ranked active candidates are evaluated per run. The DP constrains estimated repair cost and one crew's estimated on-site repair labour hours; travel time is not deducted from that hour budget. It does not optimise travel cost in the repair-selection objective or enforce crew-specialty constraints, multiple-crew schedules or time windows.
 
+## Request tracing and operational diagnostics
+
+- A UUID request ID is generated before JSON parsing, rate limiting and route execution, then returned on every response as `X-Request-Id`. This makes even malformed JSON and rate-limited requests traceable.
+- The same ID is attached to structured audit events. API not-found responses and errors handled by the central error middleware include the ID in their JSON body so a user can share it when reporting a failure.
+- Unexpected server errors are logged as structured JSON with the request ID, method, path, status and error type. Production logs omit stack traces; request bodies, cookies and query strings are never copied into the diagnostic log.
+- This is request correlation, not distributed tracing: it does not yet propagate trace context to MongoDB/PostgreSQL drivers or external services.
+
 ## Security boundaries
 
 - Passwords are stored as bcrypt hashes, not plaintext.
@@ -97,7 +104,7 @@ The report insert and PostgreSQL audit insert are not a distributed transaction.
 
 ## Verification
 
-The Node test runner has two suites: algorithm/property tests that compare Dijkstra, knapsack and route ordering against reference implementations, plus an API integration suite that starts Express against disposable PostgreSQL and MongoDB databases. Integration coverage includes auth/session rules, overlong-password rejection, audit persistence, pagination, report persistence, role guards, road changes and planning/history. GitHub Actions runs both suites with PostgreSQL 16 and MongoDB 7 service containers.
+The Node test runner has two suites: algorithm/property tests that compare Dijkstra, knapsack and route ordering against reference implementations, plus an API integration suite that starts Express against disposable PostgreSQL and MongoDB databases. The integration suite also checks request-ID headers and verifies that malformed JSON and unknown API routes return traceable error responses. Integration coverage includes auth/session rules, overlong-password rejection, audit persistence, pagination, report persistence, role guards, road changes and planning/history. GitHub Actions runs both suites with PostgreSQL 16 and MongoDB 7 service containers.
 
 Run with both databases and test environment variables configured:
 
