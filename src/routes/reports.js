@@ -4,6 +4,7 @@ const { getMongoDb } = require('../db/mongo');
 const { query } = require('../db/postgres');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { auditEvent } = require('../services/audit');
+const { requireJsonObject } = require('../middleware/requireJsonObject');
 const { validateIdempotencyKey, createReport, toPublicReport } = require('../services/reportSubmission');
 const router = express.Router();
 const categories = new Set(['Road damage', 'Streetlight', 'Waste', 'Water leak', 'Accessibility', 'Other']);
@@ -41,7 +42,7 @@ router.get('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/', requireAuth, async (req, res, next) => {
+router.post('/', requireAuth, requireJsonObject, async (req, res, next) => {
   try {
     const title = String(req.body.title || '').trim();
     const description = String(req.body.description || '').trim();
@@ -92,7 +93,7 @@ router.post('/', requireAuth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.patch('/:id/status', requireAdmin, async (req, res, next) => {
+router.patch('/:id/status', requireAdmin, requireJsonObject, async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: 'Invalid report ID.' });
     const status = String(req.body.status || '');
