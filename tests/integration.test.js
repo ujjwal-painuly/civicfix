@@ -37,6 +37,7 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       if (options.origin !== null) headers.origin = options.origin || base;
     }
     if (options.cookie) headers.cookie = options.cookie;
+    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
     const response = await fetch(base + path, {
       method,
       headers,
@@ -184,13 +185,44 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(unauthenticated.response.status, 401);
 
       const title = 'E2E test report ' + randomUUID();
-      const created = await call('/api/reports', {
-        method: 'POST', cookie: citizenCookie,
-        body: { title, description: 'A durable integration test report for database persistence.', category: 'Road damage', nodeId: 'central-square', severity: 4, estimatedCost: 5000, estimatedHours: 2 }
-      });
-      assert.equal(created.response.status, 201, JSON.stringify(created.body));
+      const idempotencyKey = randomUUID();
+      const reportPayload = {
+        title,
+        description: 'A durable integration test report for database persistence.',
+        category: 'Road damage',
+        nodeId: 'central-square',
+        severity: 4,
+        estimatedCost: 5000,
+        estimatedHours: 2
+      };
+
+      // Simulate a browser retrying after an uncertain network result. MongoDB's
+      // unique index must allow exactly one insert for concurrent same-key calls.
+      const submissions = await Promise.all(Array.from({ length: 3 }, () => call('/api/reports', {
+        method: 'POST', cookie: citizenCookie, idempotencyKey, body: reportPayload
+      })));
+      const created = submissions.find((result) => result.response.status === 201);
+      assert.ok(created, JSON.stringify(submissions.map((result) => ({ status: result.response.status, body: result.body }))));
+      assert.equal(submissions.filter((result) => result.response.status === 201).length, 1);
+      assert.equal(submissions.filter((result) => result.response.status === 200).length, 2);
       reportId = created.body.report._id;
+      assert.ok(submissions.every((result) => result.body.report._id === reportId));
+      assert.equal(submissions.filter((result) => result.response.headers.get('idempotency-replayed') === 'true').length, 2);
       assert.ok(await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title }));
+
+      const conflictingReplay = await call('/api/reports', {
+        method: 'POST', cookie: citizenCookie, idempotencyKey,
+        body: { ...reportPayload, title: title + ' changed' }
+      });
+      assert.equal(conflictingReplay.response.status, 409);
+      assert.match(conflictingReplay.body.error, /different report payload/);
+
+      const invalidKey = await call('/api/reports', {
+        method: 'POST', cookie: citizenCookie, idempotencyKey: 'bad key',
+        body: reportPayload
+      });
+      assert.equal(invalidKey.response.status, 400);
+
       const listed = await call('/api/reports?page=1&limit=50');
       assert.ok(listed.body.reports.some((report) => report._id === reportId));
 
