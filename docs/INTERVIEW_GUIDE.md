@@ -4,7 +4,7 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 
 ## 60-second project pitch
 
-"CivicFix is a full-stack civic issue reporting and repair-planning prototype. Citizens can register, submit location-linked issues and track their status. Visitors can run a read-only public repair-plan preview without an account; admins manage road closures, update statuses and save planning runs. PostgreSQL stores identity, road-network, planning-history and audit data; MongoDB stores report documents. Dijkstra finds reachable shortest paths, two-constraint 0/1 knapsack DP selects repairs under both budget and one crew's estimated on-site repair-labour-hour limit, and Held–Karp orders up to 12 stops exactly. I added short versioned sessions, same-origin mutation checks, paginated reports, persistent audit events and PostgreSQL/MongoDB integration tests. The data is fictional and the urgency score is illustrative, so I describe it as a decision-support portfolio prototype, not a validated city service."
+"CivicFix is a full-stack civic issue reporting and repair-planning prototype. Citizens can register, submit location-linked issues and track their status. Visitors can run a read-only public repair-plan preview without an account; admins manage road closures, update statuses and save planning runs. PostgreSQL stores identity, road-network, planning-history and audit data; MongoDB stores report documents. Dijkstra finds reachable shortest paths, two-constraint 0/1 knapsack DP selects repairs under both budget and one crew's estimated on-site repair-labour-hour limit, and Held–Karp orders up to 12 stops exactly. I added short versioned sessions, same-origin mutation checks, paginated reports, persistent audit events and PostgreSQL/MongoDB integration tests. Report creation also uses a separate service for retry-safe submissions. The data is fictional and the urgency score is illustrative, so I describe it as a decision-support portfolio prototype, not a validated city service."
 
 ## Explain the request flow
 
@@ -46,6 +46,20 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 - **Memory:** `O(2^k * k)`.
 - **Limit:** exact ordering is used for up to 12 stops; larger sets use the API-reported nearest-neighbour heuristic.
 - **Discuss:** this is a small-stop route-ordering problem, not a full vehicle-routing problem with multiple crews, capacity, time windows or a required return to the depot.
+
+## Code ownership and request flow
+
+Keep the report route focused on HTTP concerns: validate input, check the selected graph node, call the service, write the audit event after a new insert, and choose the response status. The retry rules and MongoDB duplicate-key handling live in `src/services/reportSubmission.js`.
+
+When walking through the code, follow this path:
+
+1. `public/app.js` creates a key for a new form payload and reuses it for a retry of the same payload.
+2. `src/routes/reports.js` validates the header and request fields.
+3. `src/services/reportSubmission.js` hashes only the user-submitted report fields, then writes or replays the MongoDB document.
+4. `src/db/mongo.js` creates the partial unique index that protects concurrent submissions.
+5. `tests/reportSubmission.test.js` covers the service rules; `tests/integration.test.js` exercises concurrent requests against a real MongoDB service.
+
+The browser stores the payload fingerprint and key in tab session storage, not the report text. The key is not a security credential; it is a retry identifier scoped to the signed-in user.
 
 ## Idempotent report submission
 
