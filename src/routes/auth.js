@@ -6,6 +6,7 @@ const { query } = require('../db/postgres');
 const { jwtSecret, cookieName, nodeEnv } = require('../config');
 const { requireAuth } = require('../middleware/auth');
 const { auditEvent } = require('../services/audit');
+const { requireJsonObject } = require('../middleware/requireJsonObject');
 
 const router = express.Router();
 // Compared against when the email is unknown, so response time does not reveal which emails exist.
@@ -18,7 +19,7 @@ function setSession(res, user) {
 }
 function publicUser(row) { return { id: Number(row.id), name: row.name, email: row.email, role: row.role }; }
 
-router.post('/register', authLimiter, async (req, res, next) => {
+router.post('/register', authLimiter, requireJsonObject, async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
@@ -38,7 +39,7 @@ router.post('/register', authLimiter, async (req, res, next) => {
   }
 });
 
-router.post('/login', authLimiter, async (req, res, next) => {
+router.post('/login', authLimiter, requireJsonObject, async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
