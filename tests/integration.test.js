@@ -77,6 +77,28 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(missingRoute.body.requestId, missingRoute.response.headers.get('x-request-id'));
     });
 
+    await t.test('write endpoints reject non-object and non-JSON request bodies', async () => {
+      const arrayBody = await call('/api/auth/register', {
+        method: 'POST',
+        body: []
+      });
+      assert.equal(arrayBody.response.status, 400);
+      assert.equal(arrayBody.body.error, 'Request body must be a JSON object.');
+
+      const missingContentType = await fetch(base + '/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'x-civicfix-request': '1',
+          origin: base
+        },
+        body: JSON.stringify({ name: 'Integration User', email, password })
+      });
+      const missingContentTypeBody = await missingContentType.json();
+      assert.equal(missingContentType.status, 415);
+      assert.equal(missingContentTypeBody.error, 'Content-Type must be application/json.');
+      assert.ok(missingContentType.headers.get('x-request-id'));
+    });
+
     await t.test('health and database-backed read APIs work', async () => {
       const health = await call('/api/health');
       assert.equal(health.response.status, 200);
