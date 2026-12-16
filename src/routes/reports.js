@@ -1,4 +1,5 @@
 const express = require('express');
+const { createHash } = require('node:crypto');
 const { ObjectId } = require('mongodb');
 const { getMongoDb } = require('../db/mongo');
 const { query } = require('../db/postgres');
@@ -57,10 +58,51 @@ router.post('/', requireAuth, async (req, res, next) => {
     if (!Number.isInteger(estimatedHours) || estimatedHours < 1 || estimatedHours > 500) return res.status(400).json({ error: 'Estimated hours must be 1–500.' });
     const node = await query('SELECT id,name FROM graph_nodes WHERE id=$1', [nodeId]);
     if (!node.rows.length) return res.status(400).json({ error: 'Choose a location from the list.' });
-    const report = { title, description, category, nodeId, locationName: node.rows[0].name, severity, estimatedCost, estimatedHours, status: 'Open', createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date() };
-    const result = await getMongoDb().collection('reports').insertOne(report);
+    const idempotencyKey = req.get('Idempotency-Key') || null;
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: 'Idempotency-Key must be 8–128 characters using letters, numbers, ., _, :, or -.' });
+    }
+
+    // Hash the validated, normalized payload in a fixed property order. Reusing
+    // a key for a different request is a conflict, not a silent replay.
+    const requestHash = createHash('sha256').update(JSON.stringify({
+      title, description, category, nodeId, severity, estimatedCost, estimatedHours
+    })).digest('hex');
+    const report = {
+      title, description, category, nodeId, locationName: node.rows[0].name,
+      severity, estimatedCost, estimatedHours, status: 'Open',
+      createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date(),
+      ...(idempotencyKey ? { idempotencyKey, requestHash } : {})
+    };
+
+    const collection = getMongoDb().collection('reports');
+    let result;
+    try {
+      result = await collection.insertOne(report);
+    } catch (error) {
+      if (error.code !== 11000 || !idempotencyKey) throw error;
+      const existing = await collection.findOne({
+        createdBy: Number(req.user.sub),
+        idempotencyKey
+      });
+      if (!existing) throw error;
+
+      if (existing.requestHash !== requestHash) {
+        return res.status(409).json({
+          error: 'This Idempotency-Key was already used with a different report payload.'
+        });
+      }
+
+      const { idempotencyKey: _key, requestHash: _hash, ...savedReport } = existing;
+      res.set('Idempotency-Replayed', 'true');
+      return res.status(200).json({
+        report: { ...savedReport, _id: String(existing._id), node: node.rows[0] }
+      });
+    }
+
     await auditEvent(req, 'report.create', { resourceType: 'report', resourceId: result.insertedId });
-    res.status(201).json({ report: { ...report, _id: String(result.insertedId), node: node.rows[0] } });
+    const { idempotencyKey: _key, requestHash: _hash, ...savedReport } = report;
+    res.status(201).json({ report: { ...savedReport, _id: String(result.insertedId), node: node.rows[0] } });
   } catch (error) { next(error); }
 });
 
