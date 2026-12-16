@@ -12,6 +12,16 @@ async function connectMongo() {
   await database.collection('reports').createIndex({ status: 1, createdAt: -1, _id: -1 });
   await database.collection('reports').createIndex({ severity: -1, createdAt: 1, _id: 1 });
   await database.collection('reports').createIndex({ nodeId: 1 });
+  // A user's idempotency key is unique only when it is present. Seeded/demo
+  // reports have no key and remain unaffected by this partial unique index.
+  await database.collection('reports').createIndex(
+    { createdBy: 1, idempotencyKey: 1 },
+    {
+      name: 'reports_createdBy_idempotencyKey_unique',
+      unique: true,
+      partialFilterExpression: { idempotencyKey: { $type: 'string' } }
+    }
+  );
   return database;
 }
 
