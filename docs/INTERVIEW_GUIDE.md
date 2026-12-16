@@ -2,9 +2,19 @@
 
 Use this as a preparation sheet, not as a script to memorise. Be ready to explain any code claim by opening the corresponding source file and walking through a small example.
 
-## 60-second project pitch
+## Project overview
 
-"CivicFix is a full-stack civic issue reporting and repair-planning prototype. Citizens can register, submit location-linked issues and track their status. Visitors can run a read-only public repair-plan preview without an account; admins manage road closures, update statuses and save planning runs. PostgreSQL stores identity, road-network, planning-history and audit data; MongoDB stores report documents. Dijkstra finds reachable shortest paths, two-constraint 0/1 knapsack DP selects repairs under both budget and one crew's estimated on-site repair-labour-hour limit, and Held–Karp orders up to 12 stops exactly. I added short versioned sessions, same-origin mutation checks, paginated reports, persistent audit events and PostgreSQL/MongoDB integration tests. Report creation also uses a separate service for retry-safe submissions. The data is fictional and the urgency score is illustrative, so I describe it as a decision-support portfolio prototype, not a validated city service."
+Use these as facts to explain in your own words. Do not memorise a script.
+
+- Citizens can register and submit an issue linked to one of the seeded road-graph locations.
+- Admins can update report status, close/open road edges and save a repair plan.
+- A public read-only endpoint lets reviewers try the planner without an account.
+- PostgreSQL stores users, the road graph and planning history. MongoDB stores report documents.
+- Dijkstra calculates road distances, two-resource knapsack selects repairs under budget and work-hour limits, and Held–Karp orders up to 12 selected stops.
+- Report creation supports idempotent retries. The unique MongoDB index prevents concurrent duplicate inserts for the same user and key.
+- The project is a learning prototype with fictional data. It does not model multiple crews, time windows, real traffic, or validated urgency policies.
+
+For an interview, choose one request and trace it through the browser, route, service, database and test. Be ready to show the actual source file for each claim.
 
 ## Explain the request flow
 
