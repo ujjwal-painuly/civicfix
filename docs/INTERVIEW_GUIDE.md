@@ -47,6 +47,22 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 - **Limit:** exact ordering is used for up to 12 stops; larger sets use the API-reported nearest-neighbour heuristic.
 - **Discuss:** this is a small-stop route-ordering problem, not a full vehicle-routing problem with multiple crews, capacity, time windows or a required return to the depot.
 
+## Idempotent report submission
+
+**Problem:** a browser can time out after the server committed a report but before the response reached the user. A blind retry would otherwise create a duplicate.
+
+**Design:** the client sends an `Idempotency-Key` and reuses it only for retries of the same payload. The backend hashes the validated/normalized report fields and stores the key and hash on the report document. A partial unique MongoDB index on `(createdBy, idempotencyKey)` is the concurrency guarantee.
+
+**Responses:** first insert is `201`; same key + same payload returns the existing report with `200` and `Idempotency-Replayed: true`; same key + different payload returns `409`. The key is scoped to a user and internal key/hash fields are not included in API responses.
+
+**Trade-off:** key reservation and report storage are atomic because they are fields on one MongoDB document. The PostgreSQL audit write remains a separate best-effort operation; this is not exactly-once processing across databases or external side effects.
+
+**Questions to practise**
+1. Why is a pre-insert lookup not enough to prevent duplicate requests under concurrency?
+2. Why store the idempotency key on the report document instead of in a separate collection?
+3. What should happen if a client reuses a key for a different payload?
+4. What does the unique index guarantee, and what does it not guarantee?
+
 ## Request tracing and debugging
 
 - The API assigns a UUID before body parsing and rate limiting, then returns it in the `X-Request-Id` response header.
