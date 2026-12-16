@@ -95,6 +95,15 @@ The browser stores the payload fingerprint and key in tab session storage, not t
 - Unexpected 5xx errors are logged with the request ID, method, path, status and error type. Production logs omit stack traces and never include request bodies, cookies or query strings.
 - This is correlation at the HTTP boundary, not distributed tracing. A future version could propagate W3C trace context through database or external-service calls.
 
+## Request validation
+
+Write routes use `src/middleware/requireJsonObject.js` before accessing request fields. It rejects a missing/wrong JSON content type with `415` and rejects a parsed array or non-object value with `400`. This is separate from field-level validation: the shared middleware checks the shape of the request, while each route checks the values it needs.
+
+Questions to practise:
+1. Why can directly reading `req.body.someField` return a 500 for a JSON array or null-like body?
+2. What is the difference between `400 Bad Request` and `415 Unsupported Media Type` here?
+3. Why is authentication/authorization still checked separately from body validation?
+
 ## Security decisions
 
 - Passwords are bcrypt hashes; never store or log plaintext passwords.
