@@ -24,6 +24,7 @@ CivicFix is a full-stack demo for submitting local infrastructure reports and pl
 - Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests. Report submission persistence is kept in `src/services/reportSubmission.js`; the route handles HTTP validation and status codes while the service handles duplicate-key races and replay rules. Write endpoints also reject non-JSON content types and JSON values that are not objects before route code reads request fields.
 - **Request observability:** every response carries an `X-Request-Id`; API 404s and parser/server errors include the same ID in the JSON response, and unexpected server failures are logged with the ID without logging request bodies, cookies or query strings.
 - **Retry-safe report creation:** the browser sends an `Idempotency-Key` for each report submission and reuses it after an uncertain network failure. MongoDB enforces one report per user/key; identical retries replay the original report, while a different payload with the same key returns `409 Conflict`. The browser keeps only a SHA-256 fingerprint and key in tab session storage, not the report text, so the same submission can be retried after a page reload.
+- **Request-body validation:** write routes return `415` for non-JSON content types and `400` for JSON arrays/non-object bodies instead of failing with a property-access error.
 
 ## Key user flows
 
@@ -74,7 +75,7 @@ Prerequisites: Node.js 20+, Docker Desktop with Compose, and a terminal. Start f
 
 3. Install Node dependencies and seed the local schema, graph, crews, admin and fictional report data:
    ```bash
-   npm install
+   npm ci
    npm run db:seed
    ```
 
@@ -158,7 +159,7 @@ civicfix/
 │   ├── db/                 # SQL schema, Mongo/Postgres connections, seeder
 │   ├── middleware/         # Session auth, role guards and JSON body checks
 │   ├── routes/             # REST endpoints
-│   ├── services/           # Dijkstra, knapsack DP, route ordering
+│   ├── services/           # Report submission, Dijkstra, knapsack DP, route ordering
 │   ├── app.js
 │   └── server.js
 ├── tests/                  # Service, algorithm/property and database API integration tests
