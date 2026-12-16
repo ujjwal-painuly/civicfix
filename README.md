@@ -22,6 +22,7 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 - **Work-hour scope:** the hour constraint covers estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.
 - PostgreSQL stores users, crews, graph nodes/edges and planning history. MongoDB stores flexible citizen issue reports.
 - Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests.
+- **Request observability:** every response carries an `X-Request-Id`; API 404s and parser/server errors include the same ID in the JSON response, and unexpected server failures are logged with the ID without logging request bodies, cookies or query strings.
 
 ## Key user flows
 
@@ -100,7 +101,7 @@ The fast algorithm suite runs without databases and includes randomized property
 npm test
 ```
 
-The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. Run it with both databases available and environment variables configured:
+The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. It also verifies request-ID propagation for malformed JSON and unknown API routes. Run it with both databases available and environment variables configured:
 
 ```bash
 npm run db:seed
