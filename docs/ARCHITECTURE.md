@@ -32,6 +32,7 @@ flowchart TD
 | `public/` | Responsive UI, report board, SVG road-network view and browser API client |
 | `src/routes/auth.js` | Registration, login, logout and current-user endpoint |
 | `src/middleware/auth.js` | Optional identity, required login and admin role guard |
+| `src/middleware/requireJsonObject.js` | Reject non-JSON and non-object bodies before write routes access fields |
 | `src/routes/reports.js` | Public report list, signed-in report submission and admin status updates |
 | `src/services/reportSubmission.js` | Idempotency-key validation, payload hashing, MongoDB duplicate-key replay/conflict handling and response sanitisation |
 | `src/routes/graph.js` | Fetch road graph and admin road-closure changes |
@@ -96,6 +97,10 @@ The report insert and PostgreSQL audit insert are not a distributed transaction.
 
 The idempotency record and report live in the same MongoDB document, so the report insert and key reservation are atomic within MongoDB. The separate PostgreSQL audit write is still best-effort and is not part of a distributed transaction. This design prevents duplicate report documents; it does not claim exactly-once delivery to external systems.
 
+## API request-body contract
+
+Write routes that expect fields use `requireJsonObject` after authentication/authorization and before reading `req.body`. It returns `415 Unsupported Media Type` when the request is not `application/json`, and `400 Bad Request` when the parsed value is an array or is otherwise not a JSON object. This prevents malformed client input from turning into an unhandled property-access error and an accidental 500 response. The auth, report, road-closure and saved-planning write routes use the same middleware.
+
 ## Request tracing and operational diagnostics
 
 - A UUID request ID is generated before JSON parsing, rate limiting and route execution, then returned on every response as `X-Request-Id`. This makes even malformed JSON and rate-limited requests traceable.
@@ -116,7 +121,7 @@ The idempotency record and report live in the same MongoDB document, so the repo
 
 ## Verification
 
-The Node test runner includes focused service tests for report submission and algorithm/property tests that compare Dijkstra, knapsack and route ordering against reference implementations, plus an API integration suite that starts Express against disposable PostgreSQL and MongoDB databases. The integration suite also checks request-ID headers and verifies that malformed JSON and unknown API routes return traceable error responses. Integration coverage includes auth/session rules, overlong-password rejection, audit persistence, pagination, report persistence, role guards, road changes and planning/history. GitHub Actions runs both suites with PostgreSQL 16 and MongoDB 7 service containers.
+The Node test runner includes focused service tests for report submission and algorithm/property tests that compare Dijkstra, knapsack and route ordering against reference implementations, plus an API integration suite that starts Express against disposable PostgreSQL and MongoDB databases. The integration suite also checks request-ID headers and verifies that malformed JSON and unknown API routes return traceable error responses. It checks that write routes reject array bodies and requests without a JSON content type. Integration coverage includes auth/session rules, overlong-password rejection, audit persistence, pagination, report persistence, role guards, road changes and planning/history. GitHub Actions runs both suites with PostgreSQL 16 and MongoDB 7 service containers.
 
 Run with both databases and test environment variables configured:
 
