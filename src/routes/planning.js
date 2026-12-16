@@ -6,6 +6,7 @@ const { buildGraph, shortestPathsFrom } = require('../services/graph');
 const { selectRepairsWithHoursDP, scoreIssue } = require('../services/optimizer');
 const { planCrewRoute } = require('../services/routePlanner');
 const { auditEvent } = require('../services/audit');
+const { requireJsonObject } = require('../middleware/requireJsonObject');
 const router = express.Router();
 const MAX_PLANNING_CANDIDATES = 100;
 
@@ -87,7 +88,7 @@ router.get('/demo', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/optimize', requireAdmin, async (req, res, next) => {
+router.post('/optimize', requireAdmin, requireJsonObject, async (req, res, next) => {
   try {
     const budget = Number(req.body.budget);
     const maxCrewHours = req.body.maxCrewHours === undefined ? 40 : Number(req.body.maxCrewHours);
