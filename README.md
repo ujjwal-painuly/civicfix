@@ -6,9 +6,9 @@
 
 **Quick links:** [Live app](https://civicfix-7q99.onrender.com) · [API health](https://civicfix-7q99.onrender.com/api/health) · [Public planner preview API](https://civicfix-7q99.onrender.com/api/planning/demo?budget=60000&maxCrewHours=40&startNodeId=depot) · [Architecture](docs/ARCHITECTURE.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [API reference](#main-api-routes)
 
-CivicFix is a portfolio-grade full-stack application for reporting local infrastructure issues and planning repair work with limited budget. It is designed around a practical operations problem: *given a set of community-reported issues, a repair budget and some closed roads, which issues should the team prioritise, and how can the team reach those sites?*
+CivicFix is a full-stack demo for submitting local infrastructure reports and planning repairs against a small road graph. The planner has to work within a repair budget, estimated crew hours and road closures. The app uses fictional seed data; it is not an official civic service.
 
-> **Demo / scope:** This is a locally runnable portfolio project with seeded fictional demo data. It is not an official city service. Cost estimates and severity scores are example inputs, not government quotes or a validated public-safety scoring system. The planner is a decision aid on a small seeded graph, not a full vehicle-routing solver (single crew, no time windows).
+> **Scope:** Severity and cost values are example inputs, not validated public-safety scores or government estimates. The planner handles one crew, an open route (no return to depot), and no time windows.
 
 ## What it does
 
