@@ -18,7 +18,7 @@ const planningRoutes = require('./routes/planning');
 const app = express();
 app.disable('x-powered-by');
 // Behind Render/Nginx every request shares the proxy IP, so rate limiting needs the real client IP.
-if (trustProxy) app.set('trust proxy', /^\\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+if (trustProxy) app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc: ["'self'", "https://fonts.googleapis.com"], fontSrc: ["'self'", "https://fonts.gstatic.com"], scriptSrc: ["'self'"], imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"], upgradeInsecureRequests: nodeEnv === 'production' ? [] : null } } }));
 
 // Assign an opaque ID before parsers, rate limiters or routes can fail. The same
