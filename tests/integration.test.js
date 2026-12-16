@@ -49,6 +49,33 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
   }
 
   try {
+    await t.test('request IDs trace normal responses, parser failures and API 404s', async () => {
+      const health = await call('/api/health');
+      const healthRequestId = health.response.headers.get('x-request-id');
+      assert.match(healthRequestId || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+
+      const malformed = await fetch(base + '/api/reports', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-civicfix-request': '1',
+          origin: base
+        },
+        body: '{'
+      });
+      const malformedBody = await malformed.json();
+      const malformedRequestId = malformed.headers.get('x-request-id');
+      assert.equal(malformed.status, 400);
+      assert.match(malformedRequestId || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      assert.notEqual(malformedRequestId, healthRequestId);
+      assert.equal(malformedBody.error, 'Request body must be valid JSON.');
+      assert.equal(malformedBody.requestId, malformedRequestId);
+
+      const missingRoute = await call('/api/route-that-does-not-exist');
+      assert.equal(missingRoute.response.status, 404);
+      assert.equal(missingRoute.body.requestId, missingRoute.response.headers.get('x-request-id'));
+    });
+
     await t.test('health and database-backed read APIs work', async () => {
       const health = await call('/api/health');
       assert.equal(health.response.status, 200);
