@@ -224,7 +224,10 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(invalidKey.response.status, 400);
 
       const listed = await call('/api/reports?page=1&limit=50');
-      assert.ok(listed.body.reports.some((report) => report._id === reportId));
+      const listedReport = listed.body.reports.find((report) => report._id === reportId);
+      assert.ok(listedReport);
+      assert.equal(Object.hasOwn(listedReport, 'idempotencyKey'), false);
+      assert.equal(Object.hasOwn(listedReport, 'requestHash'), false);
 
       const forbiddenStatus = await call('/api/reports/' + reportId + '/status', {
         method: 'PATCH', cookie: citizenCookie, body: { status: 'Resolved' }
@@ -263,6 +266,8 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
         method: 'PATCH', cookie: adminCookie, body: { status: 'In progress' }
       });
       assert.equal(status.response.status, 200, JSON.stringify(status.body));
+      assert.equal(Object.hasOwn(status.body.report, 'idempotencyKey'), false);
+      assert.equal(Object.hasOwn(status.body.report, 'requestHash'), false);
       const inProgress = await call('/api/reports?status=In%20progress&page=1&limit=50');
       assert.ok(inProgress.body.reports.some((report) => report._id === reportId));
 
