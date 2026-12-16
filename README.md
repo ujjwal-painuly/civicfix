@@ -21,7 +21,7 @@ CivicFix is a full-stack demo for submitting local infrastructure reports and pl
 - **Candidate scope:** each plan evaluates at most 100 active reports, ranked by severity and then age to avoid considering only the newest submissions. The API reports how many candidates were considered and omitted.
 - **Work-hour scope:** the hour constraint covers estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.
 - PostgreSQL stores users, crews, graph nodes/edges and planning history. MongoDB stores flexible citizen issue reports.
-- Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests. Report submission persistence is kept in `src/services/reportSubmission.js`; the route handles HTTP validation and status codes while the service handles duplicate-key races and replay rules.
+- Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests. Report submission persistence is kept in `src/services/reportSubmission.js`; the route handles HTTP validation and status codes while the service handles duplicate-key races and replay rules. Write endpoints also reject non-JSON content types and JSON values that are not objects before route code reads request fields.
 - **Request observability:** every response carries an `X-Request-Id`; API 404s and parser/server errors include the same ID in the JSON response, and unexpected server failures are logged with the ID without logging request bodies, cookies or query strings.
 - **Retry-safe report creation:** the browser sends an `Idempotency-Key` for each report submission and reuses it after an uncertain network failure. MongoDB enforces one report per user/key; identical retries replay the original report, while a different payload with the same key returns `409 Conflict`. The browser keeps only a SHA-256 fingerprint and key in tab session storage, not the report text, so the same submission can be retried after a page reload.
 
@@ -102,7 +102,7 @@ The fast suite runs without databases. It checks graph and DP algorithms against
 npm test
 ```
 
-The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. It also verifies request-ID propagation for malformed JSON and unknown API routes. It concurrently submits the same report three times and verifies exactly one insert, two replays, and a conflict when the same key is reused with a changed payload. Run it with both databases available and environment variables configured:
+The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. It also verifies request-ID propagation for malformed JSON and unknown API routes, and rejects array/non-JSON bodies on write endpoints. It concurrently submits the same report three times and verifies exactly one insert, two replays, and a conflict when the same key is reused with a changed payload. Run it with both databases available and environment variables configured:
 
 ```bash
 npm run db:seed
@@ -156,7 +156,7 @@ civicfix/
 ├── public/                 # HTML, CSS and browser JavaScript
 ├── src/
 │   ├── db/                 # SQL schema, Mongo/Postgres connections, seeder
-│   ├── middleware/         # Session auth and role guards
+│   ├── middleware/         # Session auth, role guards and JSON body checks
 │   ├── routes/             # REST endpoints
 │   ├── services/           # Dijkstra, knapsack DP, route ordering
 │   ├── app.js
