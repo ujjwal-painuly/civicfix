@@ -1,5 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const state = { user: null, nodes: [], edges: [], reports: [], reportPage: 0, reportLimit: 20, reportTotal: 0, reportsHasMore: false, plan: null, filter: 'All', authMode: 'login' };
+let pendingReportSubmission = null;
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0));
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -228,11 +229,26 @@ $('#report-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
   payload.severity = Number(payload.severity); payload.estimatedCost = Number(payload.estimatedCost); payload.estimatedHours = Number(payload.estimatedHours);
+  const requestBody = JSON.stringify(payload);
+
+  // Keep the same key when the user retries an uncertain network failure with
+  // the same form values. A changed payload starts a new logical submission.
+  if (!pendingReportSubmission || pendingReportSubmission.body !== requestBody) {
+    pendingReportSubmission = { body: requestBody, key: crypto.randomUUID() };
+  }
+
   const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Submitting…';
   try {
-    await api('/api/reports', { method: 'POST', body: JSON.stringify(payload) });
+    await api('/api/reports', {
+      method: 'POST',
+      body: requestBody,
+      headers: { 'Idempotency-Key': pendingReportSubmission.key }
+    });
+    pendingReportSubmission = null;
     event.currentTarget.reset(); toast('Report submitted. Thanks for helping your community.'); await loadAll(); $('#issues').scrollIntoView({ behavior: 'smooth' });
-  } catch (error) { toast(error.message, true); }
+  } catch (error) {
+    toast(error.message + ' You can retry without creating a duplicate report.', true);
+  }
   finally { button.disabled = false; button.innerHTML = 'Submit report <span>↗</span>'; }
 });
 
