@@ -6,9 +6,9 @@
 
 **Quick links:** [Live app](https://civicfix-7q99.onrender.com) · [API health](https://civicfix-7q99.onrender.com/api/health) · [Public planner preview API](https://civicfix-7q99.onrender.com/api/planning/demo?budget=60000&maxCrewHours=40&startNodeId=depot) · [Architecture](docs/ARCHITECTURE.md) · [Interview guide](docs/INTERVIEW_GUIDE.md) · [API reference](#main-api-routes)
 
-CivicFix is a portfolio-grade full-stack application for reporting local infrastructure issues and planning repair work with limited budget. It is designed around a practical operations problem: *given a set of community-reported issues, a repair budget and some closed roads, which issues should the team prioritise, and how can the team reach those sites?*
+CivicFix is a full-stack demo for submitting local infrastructure reports and planning repairs against a small road graph. The planner has to work within a repair budget, estimated crew hours and road closures. The app uses fictional seed data; it is not an official civic service.
 
-> **Demo / scope:** This is a locally runnable portfolio project with seeded fictional demo data. It is not an official city service. Cost estimates and severity scores are example inputs, not government quotes or a validated public-safety scoring system. The planner is a decision aid on a small seeded graph, not a full vehicle-routing solver (single crew, no time windows).
+> **Scope:** Severity and cost values are example inputs, not validated public-safety scores or government estimates. The planner handles one crew, an open route (no return to depot), and no time windows.
 
 ## What it does
 
@@ -21,7 +21,10 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 - **Candidate scope:** each plan evaluates at most 100 active reports, ranked by severity and then age to avoid considering only the newest submissions. The API reports how many candidates were considered and omitted.
 - **Work-hour scope:** the hour constraint covers estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.
 - PostgreSQL stores users, crews, graph nodes/edges and planning history. MongoDB stores flexible citizen issue reports.
-- Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests.
+- Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests. Report submission persistence is kept in `src/services/reportSubmission.js`; the route handles HTTP validation and status codes while the service handles duplicate-key races and replay rules. Write endpoints also reject non-JSON content types and JSON values that are not objects before route code reads request fields.
+- **Request observability:** every response carries an `X-Request-Id`; API 404s and parser/server errors include the same ID in the JSON response, and unexpected server failures are logged with the ID without logging request bodies, cookies or query strings.
+- **Retry-safe report creation:** the browser sends an `Idempotency-Key` for each report submission and reuses it after an uncertain network failure. MongoDB enforces one report per user/key; identical retries replay the original report, while a different payload with the same key returns `409 Conflict`. The browser keeps only a SHA-256 fingerprint and key in tab session storage, not the report text, so the same submission can be retried after a page reload.
+- **Request-body validation:** write routes return `415` for non-JSON content types and `400` for JSON arrays/non-object bodies instead of failing with a property-access error.
 
 ## Key user flows
 
@@ -72,7 +75,7 @@ Prerequisites: Node.js 20+, Docker Desktop with Compose, and a terminal. Start f
 
 3. Install Node dependencies and seed the local schema, graph, crews, admin and fictional report data:
    ```bash
-   npm install
+   npm ci
    npm run db:seed
    ```
 
@@ -94,13 +97,13 @@ The `.env.example` uses a convenience account for local evaluation:
 
 ## Tests
 
-The fast algorithm suite runs without databases and includes randomized property checks: Dijkstra vs Floyd–Warshall, knapsack DP vs brute-force subsets, and Held–Karp vs brute-force permutations. Run it with:
+The fast suite runs without databases. It checks graph and DP algorithms against reference implementations and tests the report-submission service: key validation, stable payload hashes, successful replay, conflicting payloads, per-user key scope, and propagation of database errors. Run it with:
 
 ```bash
 npm test
 ```
 
-The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. Run it with both databases available and environment variables configured:
+The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. It also verifies request-ID propagation for malformed JSON and unknown API routes, and rejects array/non-JSON bodies on write endpoints. It concurrently submits the same report three times and verifies exactly one insert, two replays, and a conflict when the same key is reused with a changed payload. Run it with both databases available and environment variables configured:
 
 ```bash
 npm run db:seed
@@ -110,6 +113,17 @@ npm run test:integration
 GitHub Actions provisions disposable PostgreSQL 16 and MongoDB 7 service containers on every push and pull request, seeds them, and runs both suites. The integration suite includes a bcrypt 72-byte password-boundary regression case and checks that failed logins are audited. These tests improve regression coverage; they are not a security audit or proof that the hosted service is production-ready.
 
 A separate **Live deployment smoke check** workflow is available via **Actions → Live deployment smoke check → Run workflow**. It waits for the configured live service to wake up, then checks the health endpoint, homepage, road graph and a paginated report response. It is an on-demand check, not an uptime guarantee.
+
+## Retry-safe report submission
+
+`POST /api/reports` accepts an optional `Idempotency-Key` header (8–128 characters; letters, numbers, dot, underscore, colon and hyphen). The browser creates one key for a new form payload and keeps it when the user retries the same payload after a network failure.
+
+- First accepted request: `201 Created`.
+- Retry with the same authenticated user, key and normalized payload: `200 OK`, same report ID, and `Idempotency-Replayed: true` response header.
+- Same user and key with a different payload: `409 Conflict`.
+- Invalid key format: `400 Bad Request`.
+
+MongoDB's partial unique compound index on `(createdBy, idempotencyKey)` is the concurrency boundary. A read-before-write check would still race; the unique index ensures only one concurrent request can insert. Requests without a key remain supported for API compatibility, but clients should send one when retries are possible. Keys are scoped to the authenticated user and are not exposed in report responses.
 
 ## Main API routes
 
@@ -143,12 +157,12 @@ civicfix/
 ├── public/                 # HTML, CSS and browser JavaScript
 ├── src/
 │   ├── db/                 # SQL schema, Mongo/Postgres connections, seeder
-│   ├── middleware/         # Session auth and role guards
+│   ├── middleware/         # Session auth, role guards and JSON body checks
 │   ├── routes/             # REST endpoints
-│   ├── services/           # Dijkstra, knapsack DP, route ordering
+│   ├── services/           # Report submission, Dijkstra, knapsack DP, route ordering
 │   ├── app.js
 │   └── server.js
-├── tests/                  # Unit/property and database API integration tests
+├── tests/                  # Service, algorithm/property and database API integration tests
 ├── scripts/                # On-demand live deployment smoke check
 ├── docs/                   # Architecture and deployment guides
 ├── render.yaml             # Render Blueprint for the Node service

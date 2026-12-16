@@ -4,6 +4,8 @@ const { getMongoDb } = require('../db/mongo');
 const { query } = require('../db/postgres');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { auditEvent } = require('../services/audit');
+const { requireJsonObject } = require('../middleware/requireJsonObject');
+const { validateIdempotencyKey, createReport, toPublicReport } = require('../services/reportSubmission');
 const router = express.Router();
 const categories = new Set(['Road damage', 'Streetlight', 'Waste', 'Water leak', 'Accessibility', 'Other']);
 
@@ -31,7 +33,7 @@ router.get('/', async (req, res, next) => {
     const nodeLookup = new Map(names.rows.map((n) => [n.id, n]));
     const isAdmin = req.user?.role === 'admin';
     res.json({
-      reports: docs.map(({ createdBy, ...d }) => ({
+      reports: docs.map(({ createdBy, idempotencyKey: _key, requestHash: _hash, ...d }) => ({
         ...d, ...(isAdmin ? { createdBy } : {}), _id: String(d._id),
         node: nodeLookup.get(d.nodeId) || null
       })),
@@ -40,7 +42,7 @@ router.get('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/', requireAuth, async (req, res, next) => {
+router.post('/', requireAuth, requireJsonObject, async (req, res, next) => {
   try {
     const title = String(req.body.title || '').trim();
     const description = String(req.body.description || '').trim();
@@ -57,14 +59,41 @@ router.post('/', requireAuth, async (req, res, next) => {
     if (!Number.isInteger(estimatedHours) || estimatedHours < 1 || estimatedHours > 500) return res.status(400).json({ error: 'Estimated hours must be 1–500.' });
     const node = await query('SELECT id,name FROM graph_nodes WHERE id=$1', [nodeId]);
     if (!node.rows.length) return res.status(400).json({ error: 'Choose a location from the list.' });
-    const report = { title, description, category, nodeId, locationName: node.rows[0].name, severity, estimatedCost, estimatedHours, status: 'Open', createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date() };
-    const result = await getMongoDb().collection('reports').insertOne(report);
-    await auditEvent(req, 'report.create', { resourceType: 'report', resourceId: result.insertedId });
-    res.status(201).json({ report: { ...report, _id: String(result.insertedId), node: node.rows[0] } });
+    const keyResult = validateIdempotencyKey(req.get('Idempotency-Key'));
+    if (!keyResult.valid) {
+      return res.status(400).json({
+        error: 'Idempotency-Key must be 8–128 characters using letters, numbers, ., _, :, or -.'
+      });
+    }
+
+    const report = {
+      title, description, category, nodeId, locationName: node.rows[0].name,
+      severity, estimatedCost, estimatedHours, status: 'Open',
+      createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date()
+    };
+
+    const collection = getMongoDb().collection('reports');
+    const saved = await createReport(collection, report, keyResult.key);
+
+    if (saved.conflict) {
+      return res.status(409).json({
+        error: 'This Idempotency-Key was already used with a different report payload.'
+      });
+    }
+
+    if (saved.replayed) {
+      res.set('Idempotency-Replayed', 'true');
+    } else {
+      await auditEvent(req, 'report.create', { resourceType: 'report', resourceId: saved.report._id });
+    }
+
+    return res.status(saved.replayed ? 200 : 201).json({
+      report: toPublicReport(saved.report, node.rows[0])
+    });
   } catch (error) { next(error); }
 });
 
-router.patch('/:id/status', requireAdmin, async (req, res, next) => {
+router.patch('/:id/status', requireAdmin, requireJsonObject, async (req, res, next) => {
   try {
     if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: 'Invalid report ID.' });
     const status = String(req.body.status || '');
@@ -72,7 +101,8 @@ router.patch('/:id/status', requireAdmin, async (req, res, next) => {
     const result = await getMongoDb().collection('reports').findOneAndUpdate({ _id: new ObjectId(req.params.id) }, { $set: { status, updatedAt: new Date() } }, { returnDocument: 'after' });
     if (!result) return res.status(404).json({ error: 'Report not found.' });
     await auditEvent(req, 'report.status.update', { resourceType: 'report', resourceId: req.params.id });
-    res.json({ report: { ...result, _id: String(result._id) } });
+    const { createdBy: _createdBy, idempotencyKey: _key, requestHash: _hash, ...savedReport } = result;
+    res.json({ report: { ...savedReport, _id: String(result._id) } });
   } catch (error) { next(error); }
 });
 

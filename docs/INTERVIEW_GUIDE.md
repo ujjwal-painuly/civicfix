@@ -2,9 +2,19 @@
 
 Use this as a preparation sheet, not as a script to memorise. Be ready to explain any code claim by opening the corresponding source file and walking through a small example.
 
-## 60-second project pitch
+## Project overview
 
-"CivicFix is a full-stack civic issue reporting and repair-planning prototype. Citizens can register, submit location-linked issues and track their status. Visitors can run a read-only public repair-plan preview without an account; admins manage road closures, update statuses and save planning runs. PostgreSQL stores identity, road-network, planning-history and audit data; MongoDB stores report documents. Dijkstra finds reachable shortest paths, two-constraint 0/1 knapsack DP selects repairs under both budget and one crew's estimated on-site repair-labour-hour limit, and Held–Karp orders up to 12 stops exactly. I added short versioned sessions, same-origin mutation checks, paginated reports, persistent audit events and PostgreSQL/MongoDB integration tests. The data is fictional and the urgency score is illustrative, so I describe it as a decision-support portfolio prototype, not a validated city service."
+Use these as facts to explain in your own words. Do not memorise a script.
+
+- Citizens can register and submit an issue linked to one of the seeded road-graph locations.
+- Admins can update report status, close/open road edges and save a repair plan.
+- A public read-only endpoint lets reviewers try the planner without an account.
+- PostgreSQL stores users, the road graph and planning history. MongoDB stores report documents.
+- Dijkstra calculates road distances, two-resource knapsack selects repairs under budget and work-hour limits, and Held–Karp orders up to 12 selected stops.
+- Report creation supports idempotent retries. The unique MongoDB index prevents concurrent duplicate inserts for the same user and key.
+- The project is a learning prototype with fictional data. It does not model multiple crews, time windows, real traffic, or validated urgency policies.
+
+For an interview, choose one request and trace it through the browser, route, service, database and test. Be ready to show the actual source file for each claim.
 
 ## Explain the request flow
 
@@ -47,6 +57,53 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 - **Limit:** exact ordering is used for up to 12 stops; larger sets use the API-reported nearest-neighbour heuristic.
 - **Discuss:** this is a small-stop route-ordering problem, not a full vehicle-routing problem with multiple crews, capacity, time windows or a required return to the depot.
 
+## Code ownership and request flow
+
+Keep the report route focused on HTTP concerns: validate input, check the selected graph node, call the service, write the audit event after a new insert, and choose the response status. The retry rules and MongoDB duplicate-key handling live in `src/services/reportSubmission.js`.
+
+When walking through the code, follow this path:
+
+1. `public/app.js` creates a key for a new form payload and reuses it for a retry of the same payload.
+2. `src/routes/reports.js` validates the header and request fields.
+3. `src/services/reportSubmission.js` hashes only the user-submitted report fields, then writes or replays the MongoDB document.
+4. `src/db/mongo.js` creates the partial unique index that protects concurrent submissions.
+5. `tests/reportSubmission.test.js` covers the service rules; `tests/integration.test.js` exercises concurrent requests against a real MongoDB service.
+
+The browser stores the payload fingerprint and key in tab session storage, not the report text. The key is not a security credential; it is a retry identifier scoped to the signed-in user.
+
+## Idempotent report submission
+
+**Problem:** a browser can time out after the server committed a report but before the response reached the user. A blind retry would otherwise create a duplicate.
+
+**Design:** the client sends an `Idempotency-Key` and reuses it only for retries of the same payload. The backend hashes the validated/normalized report fields and stores the key and hash on the report document. A partial unique MongoDB index on `(createdBy, idempotencyKey)` is the concurrency guarantee.
+
+**Responses:** first insert is `201`; same key + same payload returns the existing report with `200` and `Idempotency-Replayed: true`; same key + different payload returns `409`. The key is scoped to a user and internal key/hash fields are not included in API responses.
+
+**Trade-off:** key reservation and report storage are atomic because they are fields on one MongoDB document. The PostgreSQL audit write remains a separate best-effort operation; this is not exactly-once processing across databases or external side effects.
+
+**Questions to practise**
+1. Why is a pre-insert lookup not enough to prevent duplicate requests under concurrency?
+2. Why store the idempotency key on the report document instead of in a separate collection?
+3. What should happen if a client reuses a key for a different payload?
+4. What does the unique index guarantee, and what does it not guarantee?
+
+## Request tracing and debugging
+
+- The API assigns a UUID before body parsing and rate limiting, then returns it in the `X-Request-Id` response header.
+- The same request ID is written to structured audit events. A caller can share the ID from a failed response so an operator can find the corresponding log entry without asking for request bodies or credentials.
+- Central API parser/server errors and unknown API routes return the ID in the JSON error body as well as the header.
+- Unexpected 5xx errors are logged with the request ID, method, path, status and error type. Production logs omit stack traces and never include request bodies, cookies or query strings.
+- This is correlation at the HTTP boundary, not distributed tracing. A future version could propagate W3C trace context through database or external-service calls.
+
+## Request validation
+
+Write routes use `src/middleware/requireJsonObject.js` before accessing request fields. It rejects a missing/wrong JSON content type with `415` and rejects a parsed array or non-object value with `400`. This is separate from field-level validation: the shared middleware checks the shape of the request, while each route checks the values it needs.
+
+Questions to practise:
+1. Why can directly reading `req.body.someField` return a 500 for a JSON array or null-like body?
+2. What is the difference between `400 Bad Request` and `415 Unsupported Media Type` here?
+3. Why is authentication/authorization still checked separately from body validation?
+
 ## Security decisions
 
 - Passwords are bcrypt hashes; never store or log plaintext passwords.
@@ -69,6 +126,7 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 8. How do you stop a citizen from changing a report to Resolved or closing roads?
 9. Which tests compare an algorithm against a slower reference implementation?
 10. What would you change before using real city data?
+11. How would you trace a malformed request or unexpected 500 from a user report? Explain what the request ID does and what it does not do.
 
 ## Do not overclaim
 

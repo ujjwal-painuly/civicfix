@@ -187,3 +187,33 @@ test('two-resource knapsack DP matches brute-force optimum for budget and crew h
     assert.equal(new Set(plan.selected.map((issue) => issue._id)).size, plan.selected.length);
   }
 });
+
+
+test('Dijkstra ignores closed and malformed road edges', () => {
+  const graph = buildGraph(
+    [{ id: 'A' }, { id: 'B' }, { id: 'C' }],
+    [
+      { source_node_id: 'A', target_node_id: 'B', distance_km: 1 },
+      { source_node_id: 'B', target_node_id: 'C', distance_km: 1, is_closed: true },
+      { source_node_id: 'A', target_node_id: 'C', distance_km: 5 },
+      { source_node_id: 'A', target_node_id: 'missing', distance_km: 0.1 },
+      { source_node_id: 'B', target_node_id: 'C', distance_km: 'not-a-number' }
+    ]
+  );
+
+  assert.deepEqual(dijkstra(graph, 'A', 'C'), { distance: 5, path: ['A', 'C'] });
+  assert.equal(dijkstra(graph, 'unknown', 'C').distance, Infinity);
+});
+
+test('two-resource knapsack rounds fractional work hours up before selection', () => {
+  const now = new Date('2026-12-01T00:00:00Z');
+  const issues = [
+    { _id: 'a', estimatedCost: 1000, estimatedHours: 1.2, severity: 5, createdAt: now },
+    { _id: 'b', estimatedCost: 1000, estimatedHours: 1.2, severity: 4, createdAt: now }
+  ];
+
+  const plan = selectRepairsWithHoursDP(issues, 2000, 2, now);
+  assert.deepEqual(plan.selected.map((issue) => issue._id), ['a']);
+  assert.equal(plan.totalHours, 2);
+  assert.equal(plan.hoursRemaining, 0);
+});

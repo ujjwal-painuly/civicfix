@@ -1,6 +1,7 @@
 const express = require('express');
 const { query } = require('../db/postgres');
 const { auditEvent } = require('../services/audit');
+const { requireJsonObject } = require('../middleware/requireJsonObject');
 const router = express.Router();
 
 router.get('/', async (_req, res, next) => {
@@ -13,7 +14,7 @@ router.get('/', async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.patch('/edges/:id/status', require('../middleware/auth').requireAdmin, async (req, res, next) => {
+router.patch('/edges/:id/status', require('../middleware/auth').requireAdmin, requireJsonObject, async (req, res, next) => {
   try {
     const edgeId = Number(req.params.id);
     if (!Number.isSafeInteger(edgeId) || edgeId <= 0) return res.status(400).json({ error: 'Invalid road ID.' });

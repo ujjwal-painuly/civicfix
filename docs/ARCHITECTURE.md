@@ -32,7 +32,9 @@ flowchart TD
 | `public/` | Responsive UI, report board, SVG road-network view and browser API client |
 | `src/routes/auth.js` | Registration, login, logout and current-user endpoint |
 | `src/middleware/auth.js` | Optional identity, required login and admin role guard |
+| `src/middleware/requireJsonObject.js` | Reject non-JSON and non-object bodies before write routes access fields |
 | `src/routes/reports.js` | Public report list, signed-in report submission and admin status updates |
+| `src/services/reportSubmission.js` | Idempotency-key validation, payload hashing, MongoDB duplicate-key replay/conflict handling and response sanitisation |
 | `src/routes/graph.js` | Fetch road graph and admin road-closure changes |
 | `src/routes/planning.js` | Budget-based repair selection and route planning API |
 | `src/services/graph.js` | Adjacency-list graph, min-priority queue and Dijkstra |
@@ -60,13 +62,14 @@ flowchart TD
 
 ### Issue submission
 
-1. Signed-in citizen submits title, description, category, location node, severity and estimated cost/time.
-2. API validates fields and confirms the location node exists in PostgreSQL.
-3. The report document is inserted into MongoDB, the source of truth for report content/status.
-4. A structured audit event is separately written to PostgreSQL without report text, email, or password fields.
-5. The UI refreshes the issue board from the API.
+1. Signed-in citizen submits title, description, category, location node, severity and estimated cost/time. The browser sends an `Idempotency-Key` for that form payload.
+2. The route validates the fields and confirms the location node exists in PostgreSQL.
+3. `reportSubmission.js` hashes the normalized user-supplied fields and attempts the MongoDB insert. A partial unique index on `(createdBy, idempotencyKey)` is the concurrency guard.
+4. A first insert returns `201`. A concurrent or later retry with the same key and payload returns the original report with `200`; a different payload under the same key returns `409`.
+5. A report-create audit event is written only after the first insert, not for replays. The audit row is in PostgreSQL and does not contain report text, email, or password fields.
+6. The UI refreshes the issue board from the API. The browser keeps the key and a SHA-256 fingerprint in tab session storage, not the report text, so it can reuse the key after a reload.
 
-The report insert and PostgreSQL audit insert are not a distributed transaction. Audit persistence failures are logged and do not undo the already-committed report. A production service needing guaranteed audit delivery should add an outbox/reconciliation design rather than claim cross-store atomicity.
+The report insert and PostgreSQL audit insert are not a distributed transaction. Audit persistence failures are logged and do not undo the already-committed report. A production service needing guaranteed audit delivery should add an outbox/reconciliation design rather than claim cross-store atomicity. For retriable browser submissions, the report document can also carry a user-scoped idempotency key and payload hash; the MongoDB unique index makes the document insert and key reservation atomic.
 
 ### Repair planning
 
@@ -84,6 +87,27 @@ The report insert and PostgreSQL audit insert are not a distributed transaction.
 - **Held–Karp:** `O(2^k k^2)` time and `O(2^k k)` memory. It is exact for small `k), so the app caps exact ordering at 12 stops and discloses the heuristic fallback.
 - **Current simplifications:** urgency is based on severity plus a bounded age bonus. Only the 100 highest-ranked active candidates are evaluated per run. The DP constrains estimated repair cost and one crew's estimated on-site repair labour hours; travel time is not deducted from that hour budget. It does not optimise travel cost in the repair-selection objective or enforce crew-specialty constraints, multiple-crew schedules or time windows.
 
+## Retry-safe report creation
+
+1. The browser creates an opaque `Idempotency-Key` for a new report payload. It retains that key if the request fails ambiguously and the user retries without changing the form values.
+2. The API validates and normalizes the report fields, then hashes the normalized payload with SHA-256. The key is scoped to the authenticated user's ID.
+3. MongoDB stores the key and payload hash on the report. A partial unique compound index on `(createdBy, idempotencyKey)` is the atomic concurrency guard; no read-before-write check is relied on for uniqueness.
+4. The first insert returns `201 Created`. A duplicate-key race loads the existing report: matching hash returns the same report with `200 OK` and `Idempotency-Replayed: true`; a different hash returns `409 Conflict`.
+5. The internal key and hash are omitted from report responses. Requests without a key remain supported for backwards compatibility, but are not protected from client retries.
+
+The idempotency record and report live in the same MongoDB document, so the report insert and key reservation are atomic within MongoDB. The separate PostgreSQL audit write is still best-effort and is not part of a distributed transaction. This design prevents duplicate report documents; it does not claim exactly-once delivery to external systems.
+
+## API request-body contract
+
+Write routes that expect fields use `requireJsonObject` after authentication/authorization and before reading `req.body`. It returns `415 Unsupported Media Type` when the request is not `application/json`, and `400 Bad Request` when the parsed value is an array or is otherwise not a JSON object. This prevents malformed client input from turning into an unhandled property-access error and an accidental 500 response. The auth, report, road-closure and saved-planning write routes use the same middleware.
+
+## Request tracing and operational diagnostics
+
+- A UUID request ID is generated before JSON parsing, rate limiting and route execution, then returned on every response as `X-Request-Id`. This makes even malformed JSON and rate-limited requests traceable.
+- The same ID is attached to structured audit events. API not-found responses and errors handled by the central error middleware include the ID in their JSON body so a user can share it when reporting a failure. The browser also shows the reference ID for server errors, so the user can pass it to the maintainer.
+- Unexpected server errors are logged as structured JSON with the request ID, method, path, status and error type. Production logs omit stack traces; request bodies, cookies and query strings are never copied into the diagnostic log.
+- This is request correlation, not distributed tracing: it does not yet propagate trace context to MongoDB/PostgreSQL drivers or external services.
+
 ## Security boundaries
 
 - Passwords are stored as bcrypt hashes, not plaintext.
@@ -97,7 +121,7 @@ The report insert and PostgreSQL audit insert are not a distributed transaction.
 
 ## Verification
 
-The Node test runner has two suites: algorithm/property tests that compare Dijkstra, knapsack and route ordering against reference implementations, plus an API integration suite that starts Express against disposable PostgreSQL and MongoDB databases. Integration coverage includes auth/session rules, overlong-password rejection, audit persistence, pagination, report persistence, role guards, road changes and planning/history. GitHub Actions runs both suites with PostgreSQL 16 and MongoDB 7 service containers.
+The Node test runner includes focused service tests for report submission and algorithm/property tests that compare Dijkstra, knapsack and route ordering against reference implementations, plus an API integration suite that starts Express against disposable PostgreSQL and MongoDB databases. The integration suite also checks request-ID headers and verifies that malformed JSON and unknown API routes return traceable error responses. It checks that write routes reject array bodies and requests without a JSON content type. Integration coverage includes auth/session rules, overlong-password rejection, audit persistence, pagination, report persistence, role guards, road changes and planning/history. GitHub Actions runs both suites with PostgreSQL 16 and MongoDB 7 service containers.
 
 Run with both databases and test environment variables configured:
 

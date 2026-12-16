@@ -37,6 +37,7 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       if (options.origin !== null) headers.origin = options.origin || base;
     }
     if (options.cookie) headers.cookie = options.cookie;
+    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
     const response = await fetch(base + path, {
       method,
       headers,
@@ -49,6 +50,55 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
   }
 
   try {
+    await t.test('request IDs trace normal responses, parser failures and API 404s', async () => {
+      const health = await call('/api/health');
+      const healthRequestId = health.response.headers.get('x-request-id');
+      assert.match(healthRequestId || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+
+      const malformed = await fetch(base + '/api/reports', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-civicfix-request': '1',
+          origin: base
+        },
+        body: '{'
+      });
+      const malformedBody = await malformed.json();
+      const malformedRequestId = malformed.headers.get('x-request-id');
+      assert.equal(malformed.status, 400);
+      assert.match(malformedRequestId || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      assert.notEqual(malformedRequestId, healthRequestId);
+      assert.equal(malformedBody.error, 'Request body must be valid JSON.');
+      assert.equal(malformedBody.requestId, malformedRequestId);
+
+      const missingRoute = await call('/api/route-that-does-not-exist');
+      assert.equal(missingRoute.response.status, 404);
+      assert.equal(missingRoute.body.requestId, missingRoute.response.headers.get('x-request-id'));
+    });
+
+    await t.test('write endpoints reject non-object and non-JSON request bodies', async () => {
+      const arrayBody = await call('/api/auth/register', {
+        method: 'POST',
+        body: []
+      });
+      assert.equal(arrayBody.response.status, 400);
+      assert.equal(arrayBody.body.error, 'Request body must be a JSON object.');
+
+      const missingContentType = await fetch(base + '/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'x-civicfix-request': '1',
+          origin: base
+        },
+        body: JSON.stringify({ name: 'Integration User', email, password })
+      });
+      const missingContentTypeBody = await missingContentType.json();
+      assert.equal(missingContentType.status, 415);
+      assert.equal(missingContentTypeBody.error, 'Content-Type must be application/json.');
+      assert.ok(missingContentType.headers.get('x-request-id'));
+    });
+
     await t.test('health and database-backed read APIs work', async () => {
       const health = await call('/api/health');
       assert.equal(health.response.status, 200);
@@ -157,15 +207,54 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(unauthenticated.response.status, 401);
 
       const title = 'E2E test report ' + randomUUID();
-      const created = await call('/api/reports', {
-        method: 'POST', cookie: citizenCookie,
-        body: { title, description: 'A durable integration test report for database persistence.', category: 'Road damage', nodeId: 'central-square', severity: 4, estimatedCost: 5000, estimatedHours: 2 }
-      });
-      assert.equal(created.response.status, 201, JSON.stringify(created.body));
+      const idempotencyKey = randomUUID();
+      const reportPayload = {
+        title,
+        description: 'A durable integration test report for database persistence.',
+        category: 'Road damage',
+        nodeId: 'central-square',
+        severity: 4,
+        estimatedCost: 5000,
+        estimatedHours: 2
+      };
+
+      // Simulate a browser retrying after an uncertain network result. MongoDB's
+      // unique index must allow exactly one insert for concurrent same-key calls.
+      const submissions = await Promise.all(Array.from({ length: 3 }, () => call('/api/reports', {
+        method: 'POST', cookie: citizenCookie, idempotencyKey, body: reportPayload
+      })));
+      const created = submissions.find((result) => result.response.status === 201);
+      assert.ok(created, JSON.stringify(submissions.map((result) => ({ status: result.response.status, body: result.body }))));
+      assert.equal(submissions.filter((result) => result.response.status === 201).length, 1);
+      assert.equal(submissions.filter((result) => result.response.status === 200).length, 2);
       reportId = created.body.report._id;
+      assert.ok(submissions.every((result) => result.body.report._id === reportId));
+      assert.equal(submissions.filter((result) => result.response.headers.get('idempotency-replayed') === 'true').length, 2);
       assert.ok(await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title }));
+      const createAudits = await query(
+        "SELECT COUNT(*)::int AS count FROM audit_logs WHERE event_type='report.create' AND resource_id=$1",
+        [reportId]
+      );
+      assert.equal(createAudits.rows[0].count, 1, 'only the first successful insert should create a report audit event');
+
+      const conflictingReplay = await call('/api/reports', {
+        method: 'POST', cookie: citizenCookie, idempotencyKey,
+        body: { ...reportPayload, title: title + ' changed' }
+      });
+      assert.equal(conflictingReplay.response.status, 409);
+      assert.match(conflictingReplay.body.error, /different report payload/);
+
+      const invalidKey = await call('/api/reports', {
+        method: 'POST', cookie: citizenCookie, idempotencyKey: 'bad key',
+        body: reportPayload
+      });
+      assert.equal(invalidKey.response.status, 400);
+
       const listed = await call('/api/reports?page=1&limit=50');
-      assert.ok(listed.body.reports.some((report) => report._id === reportId));
+      const listedReport = listed.body.reports.find((report) => report._id === reportId);
+      assert.ok(listedReport);
+      assert.equal(Object.hasOwn(listedReport, 'idempotencyKey'), false);
+      assert.equal(Object.hasOwn(listedReport, 'requestHash'), false);
 
       const forbiddenStatus = await call('/api/reports/' + reportId + '/status', {
         method: 'PATCH', cookie: citizenCookie, body: { status: 'Resolved' }
@@ -204,6 +293,8 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
         method: 'PATCH', cookie: adminCookie, body: { status: 'In progress' }
       });
       assert.equal(status.response.status, 200, JSON.stringify(status.body));
+      assert.equal(Object.hasOwn(status.body.report, 'idempotencyKey'), false);
+      assert.equal(Object.hasOwn(status.body.report, 'requestHash'), false);
       const inProgress = await call('/api/reports?status=In%20progress&page=1&limit=50');
       assert.ok(inProgress.body.reports.some((report) => report._id === reportId));
 
