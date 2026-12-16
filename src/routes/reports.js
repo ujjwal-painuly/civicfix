@@ -1,10 +1,10 @@
 const express = require('express');
-const { createHash } = require('node:crypto');
 const { ObjectId } = require('mongodb');
 const { getMongoDb } = require('../db/mongo');
 const { query } = require('../db/postgres');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { auditEvent } = require('../services/audit');
+const { validateIdempotencyKey, createReport, toPublicReport } = require('../services/reportSubmission');
 const router = express.Router();
 const categories = new Set(['Road damage', 'Streetlight', 'Waste', 'Water leak', 'Accessibility', 'Other']);
 
@@ -58,51 +58,37 @@ router.post('/', requireAuth, async (req, res, next) => {
     if (!Number.isInteger(estimatedHours) || estimatedHours < 1 || estimatedHours > 500) return res.status(400).json({ error: 'Estimated hours must be 1–500.' });
     const node = await query('SELECT id,name FROM graph_nodes WHERE id=$1', [nodeId]);
     if (!node.rows.length) return res.status(400).json({ error: 'Choose a location from the list.' });
-    const idempotencyKey = req.get('Idempotency-Key') || null;
-    if (idempotencyKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
-      return res.status(400).json({ error: 'Idempotency-Key must be 8–128 characters using letters, numbers, ., _, :, or -.' });
+    const keyResult = validateIdempotencyKey(req.get('Idempotency-Key'));
+    if (!keyResult.valid) {
+      return res.status(400).json({
+        error: 'Idempotency-Key must be 8–128 characters using letters, numbers, ., _, :, or -.'
+      });
     }
 
-    // Hash the validated, normalized payload in a fixed property order. Reusing
-    // a key for a different request is a conflict, not a silent replay.
-    const requestHash = createHash('sha256').update(JSON.stringify({
-      title, description, category, nodeId, severity, estimatedCost, estimatedHours
-    })).digest('hex');
     const report = {
       title, description, category, nodeId, locationName: node.rows[0].name,
       severity, estimatedCost, estimatedHours, status: 'Open',
-      createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date(),
-      ...(idempotencyKey ? { idempotencyKey, requestHash } : {})
+      createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date()
     };
 
     const collection = getMongoDb().collection('reports');
-    let result;
-    try {
-      result = await collection.insertOne(report);
-    } catch (error) {
-      if (error.code !== 11000 || !idempotencyKey) throw error;
-      const existing = await collection.findOne({
-        createdBy: Number(req.user.sub),
-        idempotencyKey
-      });
-      if (!existing) throw error;
+    const saved = await createReport(collection, report, keyResult.key);
 
-      if (existing.requestHash !== requestHash) {
-        return res.status(409).json({
-          error: 'This Idempotency-Key was already used with a different report payload.'
-        });
-      }
-
-      const { idempotencyKey: _key, requestHash: _hash, ...savedReport } = existing;
-      res.set('Idempotency-Replayed', 'true');
-      return res.status(200).json({
-        report: { ...savedReport, _id: String(existing._id), node: node.rows[0] }
+    if (saved.conflict) {
+      return res.status(409).json({
+        error: 'This Idempotency-Key was already used with a different report payload.'
       });
     }
 
-    await auditEvent(req, 'report.create', { resourceType: 'report', resourceId: result.insertedId });
-    const { idempotencyKey: _key, requestHash: _hash, ...savedReport } = report;
-    res.status(201).json({ report: { ...savedReport, _id: String(result.insertedId), node: node.rows[0] } });
+    if (saved.replayed) {
+      res.set('Idempotency-Replayed', 'true');
+    } else {
+      await auditEvent(req, 'report.create', { resourceType: 'report', resourceId: saved.report._id });
+    }
+
+    return res.status(saved.replayed ? 200 : 201).json({
+      report: toPublicReport(saved.report, node.rows[0])
+    });
   } catch (error) { next(error); }
 });
 
@@ -114,7 +100,7 @@ router.patch('/:id/status', requireAdmin, async (req, res, next) => {
     const result = await getMongoDb().collection('reports').findOneAndUpdate({ _id: new ObjectId(req.params.id) }, { $set: { status, updatedAt: new Date() } }, { returnDocument: 'after' });
     if (!result) return res.status(404).json({ error: 'Report not found.' });
     await auditEvent(req, 'report.status.update', { resourceType: 'report', resourceId: req.params.id });
-    const { idempotencyKey: _key, requestHash: _hash, ...savedReport } = result;
+    const { createdBy: _createdBy, idempotencyKey: _key, requestHash: _hash, ...savedReport } = result;
     res.json({ report: { ...savedReport, _id: String(result._id) } });
   } catch (error) { next(error); }
 });
