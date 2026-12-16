@@ -32,7 +32,7 @@ router.get('/', async (req, res, next) => {
     const nodeLookup = new Map(names.rows.map((n) => [n.id, n]));
     const isAdmin = req.user?.role === 'admin';
     res.json({
-      reports: docs.map(({ createdBy, ...d }) => ({
+      reports: docs.map(({ createdBy, idempotencyKey: _key, requestHash: _hash, ...d }) => ({
         ...d, ...(isAdmin ? { createdBy } : {}), _id: String(d._id),
         node: nodeLookup.get(d.nodeId) || null
       })),
@@ -114,7 +114,8 @@ router.patch('/:id/status', requireAdmin, async (req, res, next) => {
     const result = await getMongoDb().collection('reports').findOneAndUpdate({ _id: new ObjectId(req.params.id) }, { $set: { status, updatedAt: new Date() } }, { returnDocument: 'after' });
     if (!result) return res.status(404).json({ error: 'Report not found.' });
     await auditEvent(req, 'report.status.update', { resourceType: 'report', resourceId: req.params.id });
-    res.json({ report: { ...result, _id: String(result._id) } });
+    const { idempotencyKey: _key, requestHash: _hash, ...savedReport } = result;
+    res.json({ report: { ...savedReport, _id: String(result._id) } });
   } catch (error) { next(error); }
 });
 
