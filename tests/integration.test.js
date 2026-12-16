@@ -209,6 +209,11 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.ok(submissions.every((result) => result.body.report._id === reportId));
       assert.equal(submissions.filter((result) => result.response.headers.get('idempotency-replayed') === 'true').length, 2);
       assert.ok(await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title }));
+      const createAudits = await query(
+        "SELECT COUNT(*)::int AS count FROM audit_logs WHERE event_type='report.create' AND resource_id=$1",
+        [reportId]
+      );
+      assert.equal(createAudits.rows[0].count, 1, 'only the first successful insert should create a report audit event');
 
       const conflictingReplay = await call('/api/reports', {
         method: 'POST', cookie: citizenCookie, idempotencyKey,
