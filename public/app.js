@@ -273,7 +273,9 @@ $('#report-form').addEventListener('submit', async (event) => {
     savePendingReportSubmission(pendingReportSubmission);
   }
 
-  const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Submitting…';
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
+  button.textContent = 'Submitting…';
   try {
     await api('/api/reports', {
       method: 'POST',
@@ -284,9 +286,11 @@ $('#report-form').addEventListener('submit', async (event) => {
     clearPendingReportSubmission();
     event.currentTarget.reset(); toast('Report submitted. Thanks for helping your community.'); await loadAll(); $('#issues').scrollIntoView({ behavior: 'smooth' });
   } catch (error) {
-    toast(error.message + ' You can retry without creating a duplicate report.', true);
+    toast(error.message + ' Retry the same report to avoid creating a duplicate.', true);
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Submit report <span>↗</span>';
   }
-  finally { button.disabled = false; button.innerHTML = 'Submit report <span>↗</span>'; }
 });
 
 $('#report-grid').addEventListener('click', async (event) => {
