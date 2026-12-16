@@ -1,6 +1,34 @@
 const $ = (selector) => document.querySelector(selector);
 const state = { user: null, nodes: [], edges: [], reports: [], reportPage: 0, reportLimit: 20, reportTotal: 0, reportsHasMore: false, plan: null, filter: 'All', authMode: 'login' };
-let pendingReportSubmission = null;
+const PENDING_REPORT_STORAGE_KEY = 'civicfix.pending-report';
+
+function readPendingReportSubmission() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PENDING_REPORT_STORAGE_KEY) || 'null');
+    if (saved && typeof saved.key === 'string' && typeof saved.fingerprint === 'string') return saved;
+  } catch {
+    // Storage can be disabled by the browser; in-memory retries still work.
+  }
+  return null;
+}
+
+function savePendingReportSubmission(value) {
+  try {
+    sessionStorage.setItem(PENDING_REPORT_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // Do not block a report submission when session storage is unavailable.
+  }
+}
+
+function clearPendingReportSubmission() {
+  try {
+    sessionStorage.removeItem(PENDING_REPORT_STORAGE_KEY);
+  } catch {
+    // The next successful submission will replace the stale in-memory key.
+  }
+}
+
+let pendingReportSubmission = readPendingReportSubmission();
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0));
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -12,7 +40,11 @@ async function api(path, options = {}) {
   });
   if (response.status === 204) return null;
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `Request failed (${response.status}).`);
+  if (!response.ok) {
+    const message = body.error || `Request failed (${response.status}).`;
+    const requestId = body.requestId || (response.status >= 500 ? response.headers.get('X-Request-Id') : null);
+    throw new Error(requestId ? `${message} (Reference ID: ${requestId})` : message);
+  }
   return body;
 }
 
@@ -233,8 +265,12 @@ $('#report-form').addEventListener('submit', async (event) => {
 
   // Keep the same key when the user retries an uncertain network failure with
   // the same form values. A changed payload starts a new logical submission.
-  if (!pendingReportSubmission || pendingReportSubmission.body !== requestBody) {
-    pendingReportSubmission = { body: requestBody, key: crypto.randomUUID() };
+  const fingerprintBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(requestBody));
+  const fingerprint = Array.from(new Uint8Array(fingerprintBytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+  if (!pendingReportSubmission || pendingReportSubmission.fingerprint !== fingerprint) {
+    pendingReportSubmission = { fingerprint, key: crypto.randomUUID() };
+    savePendingReportSubmission(pendingReportSubmission);
   }
 
   const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Submitting…';
@@ -245,6 +281,7 @@ $('#report-form').addEventListener('submit', async (event) => {
       headers: { 'Idempotency-Key': pendingReportSubmission.key }
     });
     pendingReportSubmission = null;
+    clearPendingReportSubmission();
     event.currentTarget.reset(); toast('Report submitted. Thanks for helping your community.'); await loadAll(); $('#issues').scrollIntoView({ behavior: 'smooth' });
   } catch (error) {
     toast(error.message + ' You can retry without creating a duplicate report.', true);
