@@ -47,6 +47,14 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 - **Limit:** exact ordering is used for up to 12 stops; larger sets use the API-reported nearest-neighbour heuristic.
 - **Discuss:** this is a small-stop route-ordering problem, not a full vehicle-routing problem with multiple crews, capacity, time windows or a required return to the depot.
 
+## Request tracing and debugging
+
+- The API assigns a UUID before body parsing and rate limiting, then returns it in the `X-Request-Id` response header.
+- The same request ID is written to structured audit events. A caller can share the ID from a failed response so an operator can find the corresponding log entry without asking for request bodies or credentials.
+- Central API parser/server errors and unknown API routes return the ID in the JSON error body as well as the header.
+- Unexpected 5xx errors are logged with the request ID, method, path, status and error type. Production logs omit stack traces and never include request bodies, cookies or query strings.
+- This is correlation at the HTTP boundary, not distributed tracing. A future version could propagate W3C trace context through database or external-service calls.
+
 ## Security decisions
 
 - Passwords are bcrypt hashes; never store or log plaintext passwords.
@@ -69,6 +77,7 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 8. How do you stop a citizen from changing a report to Resolved or closing roads?
 9. Which tests compare an algorithm against a slower reference implementation?
 10. What would you change before using real city data?
+11. How would you trace a malformed request or unexpected 500 from a user report? Explain what the request ID does and what it does not do.
 
 ## Do not overclaim
 
