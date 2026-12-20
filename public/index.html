@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="CivicFix helps communities report public issues and helps repair teams prioritise work within a budget.">
+  <meta name="description" content="Report local problems, follow their status and preview simple repair plans with CivicFix.">
   <meta name="theme-color" content="#111b2e">
   <title>CivicFix — Report it. Route it. Repair it.</title>
   <link rel="stylesheet" href="/styles.css">
@@ -14,10 +14,10 @@
     <header class="topbar">
       <a href="#top" class="brand" aria-label="CivicFix home">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 9.5v13L16 29 4 22.5v-13L16 3Z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m10 16 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span>Civic<span class="brand-light">Fix</span><small>COMMUNITY RESPONSE PLANNER</small></span>
+        <span>Civic<span class="brand-light">Fix</span><small>REPORT · TRACK · REPAIR</small></span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="#issues">Issue board</a><a href="#map-section">Road network</a><a href="#how-it-works">How it works</a>
+        <a href="#issues">Reports</a><a href="#map-section">Road map</a><a href="#how-it-works">How it works</a>
       </nav>
       <div class="nav-actions"><span id="user-chip" class="user-chip hidden"></span><button id="auth-open" class="button button-dark">Sign in <span aria-hidden="true">↗</span></button><button id="logout-button" class="button button-quiet hidden">Sign out</button></div>
     </header>
@@ -27,9 +27,9 @@
         <div class="hero-copy">
           <p class="eyebrow"><span class="live-dot"></span> COMMUNITY-POWERED · DATA-INFORMED</p>
           <h1>Small reports.<br><span>Better streets.</span></h1>
-          <p class="hero-intro">A practical way to report local infrastructure issues and help repair teams make smarter choices with limited time and budget.</p>
+          <p class="hero-intro">Report a problem in the demo neighbourhood, follow its progress and preview how a repair team could plan the work.</p>
           <div class="hero-actions"><a href="#issues" class="button button-lime">Explore issue board <span aria-hidden="true">↓</span></a><button id="report-cta" class="button button-outline">Report an issue <span aria-hidden="true">＋</span></button></div>
-          <div class="hero-note"><span class="mini-icon">✳</span><span>Built around real constraints: urgency, cost, road closures and reachable repair locations.</span></div>
+          <div class="hero-note"><span class="mini-icon">✳</span><span>Report what is wrong and where. The repair team handles the planning details.</span></div>
         </div>
         <div class="hero-art" aria-label="Illustration of a city network and repair route">
           <div class="art-topline"><span>LOCAL NETWORK / ZONE 01</span><span class="status-pill"><span class="live-dot"></span> DEMO DATA</span></div>
@@ -49,69 +49,68 @@
       <section class="metrics" aria-label="Issue statistics">
         <article class="metric-card"><span class="metric-label">Tracked reports</span><strong id="metric-total">—</strong><span class="metric-foot">Community-submitted issues</span><span class="metric-icon">▦</span></article>
         <article class="metric-card"><span class="metric-label">Open issues</span><strong id="metric-open">—</strong><span class="metric-foot">Awaiting repair</span><span class="metric-icon warm">◷</span></article>
-        <article class="metric-card"><span class="metric-label">High urgency</span><strong id="metric-severe">—</strong><span class="metric-foot">Severity 4 or 5</span><span class="metric-icon red">!</span></article>
-        <article class="metric-card"><span class="metric-label">Mapped locations</span><strong id="metric-locations">—</strong><span class="metric-foot">Connected by road segments</span><span class="metric-icon green">⌖</span></article>
+        <article class="metric-card"><span class="metric-label">High urgency</span><strong id="metric-severe">—</strong><span class="metric-foot">Marked urgent or critical</span><span class="metric-icon red">!</span></article>
+        <article class="metric-card"><span class="metric-label">Demo locations</span><strong id="metric-locations">—</strong><span class="metric-foot">Connected by road segments</span><span class="metric-icon green">⌖</span></article>
       </section>
 
       <section id="map-section" class="section-block map-layout">
-        <div class="section-heading"><div><p class="eyebrow">THE STREET NETWORK</p><h2>See the connections.</h2><p class="section-subtitle">Roads are a graph. A closed segment is excluded from route calculations.</p></div><span class="section-number">01 / NETWORK</span></div>
+        <div class="section-heading"><div><p class="eyebrow">THE STREET NETWORK</p><h2>See the connections.</h2><p class="section-subtitle">Explore the demo neighbourhood, see which roads are open and view a suggested repair route.</p></div><span class="section-number">01 / NETWORK</span></div>
         <div class="network-card">
           <div class="map-toolbar"><div><span class="map-status-dot"></span><strong>Central district</strong><span class="map-muted">· Demo street graph</span></div><div class="map-legend"><span><i class="legend-line"></i> Open road</span><span><i class="legend-line legend-closed"></i> Closed road</span><span><i class="legend-line legend-route"></i> Planned route</span></div></div>
           <div id="network-map" class="network-map"><div class="loading-state">Loading the street network…</div></div>
-          <div class="map-caption"><span>Road lengths shown in kilometres</span><span id="map-hint">Sign in as admin to toggle road closures.</span></div>
+          <div class="map-caption"><span>Road distances are demo estimates</span><span id="map-hint">Sign in as admin to toggle road closures.</span></div>
         </div>
       </section>
 
       <section id="issues" class="section-block issues-layout">
-        <div class="section-heading"><div><p class="eyebrow">FROM REPORT TO RESPONSE</p><h2>What needs fixing?</h2><p class="section-subtitle">Browse the demo issue board or submit a new report after signing in.</p></div><button id="refresh-button" class="button button-outline">↻ Refresh data</button></div>
+        <div class="section-heading"><div><p class="eyebrow">FROM REPORT TO RESPONSE</p><h2>What needs fixing?</h2><p class="section-subtitle">Browse reported problems or sign in to tell us about one.</p></div><button id="refresh-button" class="button button-outline">↻ Refresh data</button></div>
         <div class="filter-row"><div class="filter-tabs" role="group" aria-label="Filter reports"><button class="filter-button active" data-filter="All">All reports</button><button class="filter-button" data-filter="Open">Open</button><button class="filter-button" data-filter="In progress">In progress</button><button class="filter-button" data-filter="Resolved">Resolved</button></div><span id="report-count" class="report-count">Loading issues…</span></div>
         <div id="report-grid" class="report-grid"><div class="loading-state">Loading reports…</div></div>
       <div class="load-more-row"><button id="load-more-button" class="button button-outline hidden" type="button">Load more reports</button></div>
       </section>
 
       <section id="report-section" class="section-block form-layout hidden">
-        <div class="section-heading"><div><p class="eyebrow">YOUR NEIGHBOURHOOD</p><h2>Report a public issue.</h2><p class="section-subtitle">Share enough detail for a repair team to understand the issue and estimate the work.</p></div><span class="section-number">02 / REPORT</span></div>
+        <div class="section-heading"><div><p class="eyebrow">YOUR NEIGHBOURHOOD</p><h2>Tell us what needs fixing.</h2><p class="section-subtitle">Describe the problem and choose the closest place. You do not need to estimate the repair work.</p></div><span class="section-number">02 / REPORT</span></div>
         <form id="report-form" class="panel form-grid">
           <label class="field field-full">Issue title<input name="title" minlength="5" maxlength="120" placeholder="e.g. Pothole outside the library" required></label>
           <label class="field">Category<select name="category" required><option>Road damage</option><option>Streetlight</option><option>Waste</option><option>Water leak</option><option>Accessibility</option><option>Other</option></select></label>
-          <label class="field">Location<select name="nodeId" id="report-location" required></select></label>
-          <label class="field">Urgency <span class="field-note">1 = low · 5 = critical</span><select name="severity"><option value="1">1 — Low</option><option value="2">2 — Mild</option><option value="3" selected>3 — Moderate</option><option value="4">4 — High</option><option value="5">5 — Critical</option></select></label>
-          <label class="field">Estimated repair cost (₹)<input name="estimatedCost" type="number" min="1000" max="500000" step="1000" value="10000" required></label>
-          <label class="field">Estimated work hours<input name="estimatedHours" type="number" min="1" max="500" value="4" required></label>
+          <label class="field">Where is it?<span class="field-note">Choose the closest landmark in this demo area.</span><select name="nodeId" id="report-location" required></select></label>
+          <label class="field">How urgent is the problem?<select name="severity"><option value="1">Low</option><option value="2">Moderate</option><option value="3" selected>Normal</option><option value="4">Urgent</option><option value="5">Critical / safety risk</option></select></label>
+          <details class="optional-details field-full"><summary>Optional planning estimates (advanced)</summary><div class="optional-estimate-grid"><label class="field">Estimated repair cost (₹)<input name="estimatedCost" type="number" min="1000" max="500000" step="1000" value="10000"></label><label class="field">Estimated team work hours<input name="estimatedHours" type="number" min="1" max="500" value="4"></label></div><p class="field-note">These sample values are used by the demo planner. They are not official quotations or repair schedules.</p></details>
           <label class="field field-full">What is happening?<textarea name="description" rows="3" minlength="10" maxlength="1000" placeholder="Describe the issue, safety impact and any useful detail…" required></textarea></label>
-          <div class="field-full form-footer"><p class="privacy-note">Do not include personal or sensitive information. Estimates are community inputs, not official quotations.</p><button class="button button-dark" type="submit">Submit report <span>↗</span></button></div>
+          <div class="field-full form-footer"><p class="privacy-note">Reports appear on this public demo board. Do not include personal or sensitive information. Optional planning estimates are illustrative only.</p><button class="button button-dark" type="submit">Submit report <span>↗</span></button></div>
         </form>
       </section>
 
       <section id="planner" class="section-block planner-layout">
-        <div class="section-heading"><div><p class="eyebrow">DECISION SUPPORT / LIVE DEMO</p><h2>Make the budget count.</h2><p class="section-subtitle">Try the repair optimiser with fictional demo reports. Preview runs are read-only; admins can save plans and manage the network.</p></div><span class="section-number">03 / OPTIMISE</span></div>
+        <div class="section-heading"><div><p class="eyebrow">DECISION SUPPORT / LIVE DEMO</p><h2>Make the budget count.</h2><p class="section-subtitle">Try a sample repair plan. You can change the budget and available team hours; only an admin can save a plan.</p></div><span class="section-number">03 / OPTIMISE</span></div>
         <div class="planner-grid">
-          <form id="planner-form" class="panel planner-controls"><div class="panel-title-row"><div><span class="panel-kicker">REPAIR PLAN</span><h3>Plan a crew run</h3></div><span class="pill pill-lime">0/1 DP</span></div>
-            <label class="field">Starting depot<select name="startNodeId" id="planner-start" required></select></label>
+          <form id="planner-form" class="panel planner-controls"><div class="panel-title-row"><div><span class="panel-kicker">REPAIR PLAN</span><h3>Plan a crew run</h3></div></div>
+            <label class="field">Starting location<select name="startNodeId" id="planner-start" required></select></label>
             <label class="field">Available repair budget (₹)<input name="budget" type="number" min="1000" max="5000000" step="1000" value="50000" required></label>
-            <label class="field">Available repair labour hours (travel excluded)<input name="maxCrewHours" type="number" min="1" max="80" step="1" value="40" required></label>
-            <div class="algorithm-note"><strong>How the planner works</strong><p>Two-constraint 0/1 knapsack DP selects repairs within the budget and on-site repair-labour hours. Travel time is not included in that hour limit. Dijkstra computes reachable road distances. Up to 12 stops are ordered exactly with Held–Karp DP; larger plans use a nearest-neighbour heuristic and may not be globally optimal.</p></div>
-            <p class="planner-access-note" id="planner-access-note">Public read-only preview: try different repair budgets and on-site labour-hour limits. Sign in as an admin to save plans or change reports and roads.</p>
+            <label class="field">Available team work hours <span class="field-note">Travel time is shown separately.</span><input name="maxCrewHours" type="number" min="1" max="80" step="1" value="40" required></label>
+            <div class="algorithm-note"><strong>How the plan is chosen</strong><p>The planner selects important repairs that fit the available budget and team hours, then suggests a route using the open roads shown on the map.</p><details class="technical-details"><summary>Technical details</summary><p>Repair selection uses two-constraint 0/1 knapsack dynamic programming. Dijkstra finds reachable road distances. Held–Karp orders up to 12 stops; larger plans use a nearest-neighbour heuristic.</p></details></div>
+            <p class="planner-access-note" id="planner-access-note">Preview a plan with different budgets and team hours. Only an admin can save plans or manage reports and road closures.</p>
             <button class="button button-lime button-wide" type="submit">Preview repair plan <span>→</span></button>
           </form>
-          <div id="plan-result" class="panel plan-result"><div class="empty-plan"><span class="empty-plan-icon">⌁</span><h3>Try the planner</h3><p>Choose a repair budget and on-site labour-hour limit, then preview a plan using the seeded demo reports. No account is required and preview runs are not saved.</p></div></div>
+          <div id="plan-result" class="panel plan-result"><div class="empty-plan"><span class="empty-plan-icon">⌁</span><h3>Try the planner</h3><p>Choose a budget and team hours to see which sample repairs fit. No account is needed for a preview, and preview plans are not saved.</p></div></div>
         </div>
       </section>
 
       <section id="how-it-works" class="section-block logic-layout">
-        <div class="section-heading"><div><p class="eyebrow">ALGORITHMS WITH A PURPOSE</p><h2>Not just a list of tickets.</h2><p class="section-subtitle">The project uses core CS concepts to solve two different real-world planning problems.</p></div><span class="section-number">04 / ENGINEERING</span></div>
-        <div class="logic-grid"><article class="logic-card"><span class="logic-index">01</span><span class="logic-icon">⌘</span><h3>Shortest-path routing</h3><p>Dijkstra's algorithm with a min-priority queue finds the lowest-distance path while respecting closed roads.</p><div class="logic-meta"><span>GRAPH</span><span>PRIORITY QUEUE</span></div></article><article class="logic-card"><span class="logic-index">02</span><span class="logic-icon">▤</span><h3>Budget-aware selection</h3><p>Two-constraint 0/1 knapsack DP maximises combined urgency score within both the repair budget and estimated on-site repair-labour hours.</p><div class="logic-meta"><span>DYNAMIC PROGRAMMING</span><span>KNAPSACK</span></div></article><article class="logic-card"><span class="logic-index">03</span><span class="logic-icon">◫</span><h3>Two databases, clear roles</h3><p>PostgreSQL stores accounts, crews and the road graph. MongoDB stores flexible citizen reports.</p><div class="logic-meta"><span>SQL</span><span>MONGODB</span></div></article></div>
+        <div class="section-heading"><div><p class="eyebrow">ALGORITHMS WITH A PURPOSE</p><h2>Not just a list of tickets.</h2><p class="section-subtitle">CivicFix turns a report into a clear repair workflow: report the problem, review progress and plan the work.</p></div><span class="section-number">04 / ENGINEERING</span></div>
+        <div class="logic-grid"><article class="logic-card"><span class="logic-index">01</span><span class="logic-icon">＋</span><h3>Report a problem</h3><p>Share what is wrong, choose a category and pick the closest demo location.</p></article><article class="logic-card"><span class="logic-index">02</span><span class="logic-icon">✓</span><h3>Follow progress</h3><p>See whether a report is open, being worked on or resolved.</p></article><article class="logic-card"><span class="logic-index">03</span><span class="logic-icon">⌖</span><h3>Plan the repair work</h3><p>Repair teams can preview work that fits their budget, available hours and road access.</p></article></div><details class="technical-details developer-details"><summary>Developer details</summary><p>Shortest routes use Dijkstra's algorithm. Budget and work-hour selection uses two-constraint 0/1 knapsack dynamic programming. Stops are ordered with Held–Karp for smaller plans and a nearest-neighbour heuristic for larger plans. PostgreSQL stores accounts, crews and the road graph; MongoDB stores reports.</p></details>
       </section>
 
       <section id="auth-section" class="auth-section hidden" aria-labelledby="auth-title">
-        <div class="auth-panel"><button id="auth-close" class="modal-close" aria-label="Close sign in">×</button><p class="eyebrow">WELCOME TO CIVICFIX</p><h2 id="auth-title">Join the response team.</h2><p class="section-subtitle" id="auth-subtitle">Sign in to submit reports and access planning tools.</p>
+        <div class="auth-panel"><button id="auth-close" class="modal-close" aria-label="Close sign in">×</button><p class="eyebrow">WELCOME TO CIVICFIX</p><h2 id="auth-title">Sign in to CivicFix.</h2><p class="section-subtitle" id="auth-subtitle">Sign in to report a local problem and follow its progress.</p>
           <div class="auth-tabs"><button type="button" class="auth-tab active" data-auth-mode="login">Sign in</button><button type="button" class="auth-tab" data-auth-mode="register">Create account</button></div>
-          <form id="auth-form" class="auth-form"><label id="name-field" class="field hidden">Your name<input name="name" minlength="2" maxlength="100" autocomplete="name" placeholder="Your name"></label><label class="field">Email<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label><label class="field">Password<input name="password" type="password" minlength="10" maxlength="72" autocomplete="current-password" placeholder="At least 10 characters" required></label><button id="auth-submit" type="submit" class="button button-dark button-wide">Sign in <span>↗</span></button><p class="auth-demo">Administrator access is configured privately by the project owner. Create a citizen account to try reporting.</p></form>
+          <form id="auth-form" class="auth-form"><label id="name-field" class="field hidden">Your name<input name="name" minlength="2" maxlength="100" autocomplete="name" placeholder="Your name"></label><label class="field">Email<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label><label class="field">Password<input name="password" type="password" minlength="10" maxlength="72" autocomplete="current-password" placeholder="At least 10 characters" required></label><button id="auth-submit" type="submit" class="button button-dark button-wide">Sign in <span>↗</span></button><p class="auth-demo">Create a free citizen account to submit a report. Administrator access is managed separately.</p></form>
         </div>
       </section>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
-    <footer class="footer"><a href="#top" class="footer-brand">CivicFix<span>.</span></a><p>A portfolio project exploring civic reporting, graph algorithms and constrained optimisation.</p><span>DEMO DATA · NOT AN OFFICIAL CITY SERVICE</span></footer>
+    <footer class="footer"><a href="#top" class="footer-brand">CivicFix<span>.</span></a><p>A demo for reporting local problems and previewing repair plans.</p><span>FICTIONAL DEMO DATA · NOT AN OFFICIAL CITY SERVICE</span></footer>
   </div>
 </body>
 </html>
