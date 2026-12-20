@@ -1,6 +1,7 @@
 const $ = (selector) => document.querySelector(selector);
 const state = { user: null, nodes: [], edges: [], reports: [], reportPage: 0, reportLimit: 20, reportTotal: 0, reportsHasMore: false, plan: null, filter: 'All', authMode: 'login' };
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0));
+const DEFAULT_PLANNING_ESTIMATE = Object.freeze({ cost: 10000, hours: 4 });
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 async function api(path, options = {}) {
@@ -35,8 +36,8 @@ function setUser(user) {
   $('#planner').classList.remove('hidden');
   const plannerNote = $('#planner-access-note');
   if (plannerNote) plannerNote.textContent = user?.role === 'admin'
-    ? 'Admin mode: this run will be saved to planning history. You can also manage reports and road closures.'
-    : 'Public read-only preview: try different budgets and crew-hour limits. Sign in as an admin to save plans or change reports and roads.';
+    ? 'Admin mode: this plan will be saved. You can also update report progress and road closures.'
+    : 'Preview a plan with different budgets and team hours. Only an admin can save plans or manage reports and road closures.';
   const plannerButton = $('#planner-form button[type="submit"]');
   if (plannerButton) plannerButton.innerHTML = user?.role === 'admin'
     ? 'Save repair plan <span>→</span>'
@@ -59,8 +60,8 @@ function setAuthMode(mode) {
   state.authMode = mode;
   document.querySelectorAll('[data-auth-mode]').forEach((button) => button.classList.toggle('active', button.dataset.authMode === mode));
   $('#name-field').classList.toggle('hidden', mode !== 'register');
-  $('#auth-title').textContent = mode === 'login' ? 'Join the response team.' : 'Create your account.';
-  $('#auth-subtitle').textContent = mode === 'login' ? 'Sign in to submit reports and access planning tools.' : 'Create a citizen account to submit local reports.';
+  $('#auth-title').textContent = mode === 'login' ? 'Sign in to CivicFix.' : 'Create your citizen account.';
+  $('#auth-subtitle').textContent = mode === 'login' ? 'Sign in to report a local problem and follow its progress.' : 'Create an account to submit and track your reports.';
   $('#auth-submit').innerHTML = mode === 'login' ? 'Sign in <span>↗</span>' : 'Create account <span>↗</span>';
   $('#auth-form input[name="password"]').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('#auth-form input[name="name"]').required = mode === 'register';
@@ -72,6 +73,9 @@ function formatDate(value) {
 }
 function statusClass(status) {
   return status === 'Resolved' ? 'resolved' : status === 'In progress' ? 'progress' : 'open';
+}
+function urgencyLabel(severity) {
+  return ({ 1: 'Low', 2: 'Moderate', 3: 'Normal', 4: 'Urgent', 5: 'Critical' })[Number(severity)] || 'Low';
 }
 function renderMetrics(summary) {
   $('#metric-total').textContent = summary.total;
@@ -91,10 +95,11 @@ function renderReports() {
   $('#report-grid').innerHTML = filtered.map((report) => {
     const severity = Number(report.severity || 1);
     const statusOptions = ['Open', 'In progress', 'Resolved'].map((status) => `<option value="${status}" ${status === report.status ? 'selected' : ''}>${status}</option>`).join('');
+    const estimateForAdmin = state.user?.role === 'admin' ? `<span>Repair estimate: ${money(report.estimatedCost)}</span>` : '';
     return `<article class="report-card">
       <div class="report-top"><span class="category-tag">${esc(report.category)}</span><span class="status-tag ${statusClass(report.status)}">${esc(report.status)}</span></div>
       <h3>${esc(report.title)}</h3><p class="report-description">${esc(report.description)}</p>
-      <div class="report-meta"><span>⌖ ${esc(report.locationName || report.node?.name || report.nodeId)}</span><span class="severity ${severity >= 4 ? 'high' : ''}"><i class="severity-mark"></i> Severity ${severity}/5</span><span>${money(report.estimatedCost)}</span><span>${formatDate(report.createdAt)}</span></div>
+      <div class="report-meta"><span>⌖ ${esc(report.locationName || report.node?.name || report.nodeId)}</span><span class="severity ${severity >= 4 ? 'high' : ''}"><i class="severity-mark"></i> Urgency: ${urgencyLabel(severity)}</span>${estimateForAdmin}<span>${formatDate(report.createdAt)}</span></div>
       ${state.user?.role === 'admin' ? `<div class="report-admin-row"><select aria-label="Update status for ${esc(report.title)}" data-status-id="${esc(report._id)}">${statusOptions}</select><button class="small-button" data-update-status="${esc(report._id)}">Save status</button></div>` : ''}
     </article>`;
   }).join('');
@@ -142,20 +147,20 @@ function renderPlan(plan) {
   state.plan = plan;
   renderMap();
   const selected = plan.selectedReports || [];
-  const list = selected.length ? `<div class="selected-list">${selected.map((report, index) => `<div class="selected-row"><span class="selected-number">${String(index + 1).padStart(2, '0')}</span><div><strong>${esc(report.title)}</strong><small>${esc(report.locationName || report.nodeId)} · Severity ${report.severity}/5</small></div><span class="selected-cost">${money(report.estimatedCost)}</span></div>`).join('')}</div>` : '<p class="plan-note">No open reports fit within this budget and the current reachable road network.</p>';
+  const list = selected.length ? `<div class="selected-list">${selected.map((report, index) => `<div class="selected-row"><span class="selected-number">${String(index + 1).padStart(2, '0')}</span><div><strong>${esc(report.title)}</strong><small>${esc(report.locationName || report.nodeId)} · ${urgencyLabel(report.severity)} urgency</small></div><span class="selected-cost">${money(report.estimatedCost)}</span></div>`).join('')}</div>` : '<p class="plan-note">No open reports fit this budget and the current road conditions.</p>';
   const stopNames = (plan.routeNodes || []).map((node) => node.name).join(' → ');
   const omitted = Number(plan.candidateReportsOmitted || 0);
   const considered = Number(plan.candidateReportsConsidered || 0);
   const candidateNote = omitted > 0
-    ? `The planner evaluated ${considered} highest-priority candidates. ${omitted} additional active report(s) were outside the ${Number(plan.candidateLimit || 100)}-report candidate limit.`
-    : `${considered} active report(s) were evaluated.`;
-  const hoursNote = 'The hour limit counts estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.';
-  $('#plan-result').innerHTML = `<div class="panel-title-row"><div><span class="panel-kicker">${plan.demo ? 'READ-ONLY DEMO PREVIEW' : 'PLAN #' + plan.planId}</span><h3>${plan.demo ? 'Sample repair plan' : 'Repair run proposed'}</h3></div><span class="pill pill-lime">DP + DIJKSTRA</span></div>
-    <div class="plan-summary"><div class="plan-stat"><span>Selected cost</span><strong>${money(plan.totalCost)}</strong></div><div class="plan-stat"><span>Budget left</span><strong>${money(plan.budgetRemaining)}</strong></div><div class="plan-stat"><span>Route distance</span><strong>${Number(plan.totalDistanceKm).toFixed(1)} km</strong></div><div class="plan-stat"><span>Repair hours used</span><strong>${Number(plan.totalHours || 0)} / ${Number(plan.maxCrewHours || 0)} h</strong></div></div>
-    <div class="panel-kicker">SELECTED REPAIRS (${selected.length})</div>${list}
-    <div class="panel-kicker">ROUTE ORDER</div><p class="plan-note">${esc(stopNames || 'No route required')}.</p>
-    <p class="plan-note">${esc(plan.note)}${plan.excludedUnreachable ? ` ${plan.excludedUnreachable} unreachable report(s) were excluded before optimisation.` : ''}</p>
-    <p class="plan-note">${esc(candidateNote)}</p><p class="plan-note">${esc(hoursNote)}</p>`;
+    ? `This preview considers the ${considered} highest-priority active reports. ${omitted} more reports are outside the current preview limit.`
+    : `This preview considers ${considered} active reports.`;
+  const hoursNote = 'Team hours count repair work only. Travel is shown separately in the route distance.';
+  const planningDetails = plan.note ? `<details class="technical-details"><summary>Planning details</summary><p>${esc(plan.note)}${plan.excludedUnreachable ? ` ${plan.excludedUnreachable} report(s) could not be reached using the open roads.` : ''}</p></details>` : '';
+  $('#plan-result').innerHTML = `<div class="panel-title-row"><div><span class="panel-kicker">${plan.demo ? 'DEMO PREVIEW · NOT SAVED' : 'SAVED PLAN #' + plan.planId}</span><h3>${plan.demo ? 'Suggested repair plan' : 'Repair plan saved'}</h3></div><span class="pill pill-lime">${plan.demo ? 'PREVIEW' : 'SAVED'}</span></div>
+    <div class="plan-summary"><div class="plan-stat"><span>Estimated repair total</span><strong>${money(plan.totalCost)}</strong></div><div class="plan-stat"><span>Budget remaining</span><strong>${money(plan.budgetRemaining)}</strong></div><div class="plan-stat"><span>Route distance</span><strong>${Number(plan.totalDistanceKm).toFixed(1)} km</strong></div><div class="plan-stat"><span>Team hours used</span><strong>${Number(plan.totalHours || 0)} / ${Number(plan.maxCrewHours || 0)} h</strong></div></div>
+    <div class="panel-kicker">REPAIRS INCLUDED (${selected.length})</div>${list}
+    <div class="panel-kicker">SUGGESTED ROUTE</div><p class="plan-note">${esc(stopNames || 'No route required')}.</p>
+    <p class="plan-note">${esc(candidateNote)}</p><p class="plan-note">${esc(hoursNote)}</p>${planningDetails}`;
 }
 
 async function loadReportsPage(reset = true) {
@@ -227,7 +232,9 @@ $('#refresh-button').addEventListener('click', loadAll);
 $('#report-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
-  payload.severity = Number(payload.severity); payload.estimatedCost = Number(payload.estimatedCost); payload.estimatedHours = Number(payload.estimatedHours);
+  payload.severity = Number(payload.severity);
+  payload.estimatedCost = payload.estimatedCost.trim() ? Number(payload.estimatedCost) : DEFAULT_PLANNING_ESTIMATE.cost;
+  payload.estimatedHours = payload.estimatedHours.trim() ? Number(payload.estimatedHours) : DEFAULT_PLANNING_ESTIMATE.hours;
   const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Submitting…';
   try {
     await api('/api/reports', { method: 'POST', body: JSON.stringify(payload) });
