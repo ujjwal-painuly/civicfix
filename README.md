@@ -13,7 +13,7 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 ## What it does
 
 - Citizen registration and sign-in, with passwords hashed using bcrypt and an HttpOnly session cookie containing a signed JWT.
-- Report roads, streetlights, waste, water leaks and accessibility issues with location, severity, repair cost and work-hour estimates.
+- Let citizens report roads, streetlights, waste, water leaks and accessibility issues with a category, demo location, urgency and description. Optional repair-cost and team-hour estimates are kept under advanced planning details; they are not required for a normal report.
 - Admin dashboard to update report statuses and mark road segments as open or closed.
 - **Graph / Dijkstra:** models the road network as an adjacency list and uses a binary min-heap priority queue to find shortest paths while skipping closed roads.
 - **Dynamic programming / 0/1 knapsack:** chooses reachable repair issues with the highest urgency score while respecting both the repair budget and the single crew's available work hours. Costs are rounded up to ₹1,000 units.
@@ -25,11 +25,11 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 
 ## Key user flows
 
-1. Create a citizen account and sign in.
-2. Submit an infrastructure report tied to a seeded map location.
-3. Browse reports and filter by status.
-4. Any visitor can preview a read-only repair plan; admins can additionally update report statuses, change road closures and save planning runs.
-5. Planner returns a budget-fitting repair selection plus a route through reachable locations.
+1. Browse the sample reports and try a read-only repair-plan preview without signing in.
+2. Create a citizen account and sign in when you want to report a problem.
+3. Choose its category, select the closest landmark in the demo area, describe what is wrong and mark its urgency.
+4. Follow the report as it moves from Open to In progress and Resolved.
+5. Admins can additionally update report status, manage road closures and save repair plans.
 
 ## Try the live demo without an account
 
