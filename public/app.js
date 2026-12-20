@@ -1,6 +1,7 @@
 const $ = (selector) => document.querySelector(selector);
 const state = { user: null, nodes: [], edges: [], reports: [], reportPage: 0, reportLimit: 20, reportTotal: 0, reportsHasMore: false, plan: null, filter: 'All', authMode: 'login' };
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0));
+const DEFAULT_PLANNING_ESTIMATE = Object.freeze({ cost: 10000, hours: 4 });
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 async function api(path, options = {}) {
@@ -231,7 +232,9 @@ $('#refresh-button').addEventListener('click', loadAll);
 $('#report-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
-  payload.severity = Number(payload.severity); payload.estimatedCost = Number(payload.estimatedCost); payload.estimatedHours = Number(payload.estimatedHours);
+  payload.severity = Number(payload.severity);
+  payload.estimatedCost = payload.estimatedCost.trim() ? Number(payload.estimatedCost) : DEFAULT_PLANNING_ESTIMATE.cost;
+  payload.estimatedHours = payload.estimatedHours.trim() ? Number(payload.estimatedHours) : DEFAULT_PLANNING_ESTIMATE.hours;
   const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Submitting…';
   try {
     await api('/api/reports', { method: 'POST', body: JSON.stringify(payload) });
