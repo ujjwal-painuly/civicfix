@@ -4,7 +4,7 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 
 ## 60-second project pitch
 
-"CivicFix is a full-stack civic issue reporting and repair-planning prototype. Citizens can register, submit location-linked issues and track their status. Visitors can run a read-only public repair-plan preview without an account; admins manage road closures, update statuses and save planning runs. PostgreSQL stores identity, road-network, planning-history and audit data; MongoDB stores report documents. Dijkstra finds reachable shortest paths, two-constraint 0/1 knapsack DP selects repairs under both budget and one crew's estimated on-site repair-labour-hour limit, and Held–Karp orders up to 12 stops exactly. I added short versioned sessions, same-origin mutation checks, paginated reports, persistent audit events and PostgreSQL/MongoDB integration tests. The data is fictional and the urgency score is illustrative, so I describe it as a decision-support portfolio prototype, not a validated city service."
+"CivicFix is a full-stack civic issue reporting and repair-planning prototype. Citizens can register, submit location-linked issues (with server-derived cost/hour estimates) and track their status. Visitors can filter and search across the whole report database and run a login-free, rate-limited demo planner on the homepage that shows selected repairs, skipped repairs with reasons, and a schematic SVG route map. Admins update statuses, close or reopen road segments, and save planning runs. PostgreSQL stores identity, road-network, planning-history and audit data; MongoDB stores report documents. Dijkstra finds reachable shortest paths, two-constraint 0/1 knapsack DP selects repairs under both budget and one crew's estimated on-site repair-labour-hour limit, and Held–Karp orders up to 12 stops exactly. The data is fictional and the urgency score is illustrative, so I describe it as a decision-support portfolio prototype, not a validated city service."
 
 ## Explain the request flow
 
@@ -51,10 +51,14 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 
 - Passwords are bcrypt hashes; never store or log plaintext passwords.
 - The session JWT is in an HttpOnly cookie, not browser localStorage.
-- Auth endpoints are rate-limited and cookie settings include SameSite; the login path rejects passwords over bcrypt's 72-byte input limit.
+- Auth endpoints are rate-limited (`25 / 15 min`), non-string inputs are rejected, emails are capped at 254 chars, and cookie settings include SameSite=Strict and HttpOnly; the login path rejects passwords over bcrypt's 72-byte input limit before running bcrypt.
+- Report `estimatedCost` and `estimatedHours` are derived server-side from an `Object.hasOwn`-checked category map; client-supplied estimates are ignored so users cannot manipulate the planner.
+- The public demo planner (`GET /api/planning/demo`) is read-only, rate-limited (`20 / min` per IP), and uses tighter bounds (`₹200,000`, `48 hrs`, `50` candidates — ~82× smaller worst-case DP table than admin's `100 × 5001 × 81`).
+- Report search escapes regex metacharacters and caps query length to avoid regex injection/ReDoS.
 - Sessions expire after 30 minutes; protected requests check current role and `token_version` against PostgreSQL. Logout increments `token_version`, invalidating all active sessions for that account. Citizen registration cannot request an admin role.
 - State-changing API requests require a same-origin custom header and reject mismatched Origins.
 - Structured auth/report/road/planner audit events are persisted in PostgreSQL, with login failures logged without email/password data.
+- `mongodb` is upgraded to `7.10.x` (Node `>=20.19.0`) and `npm audit` reports 0 vulnerabilities.
 - CI runs algorithm/property tests and API integration tests against disposable PostgreSQL and MongoDB service containers; that is regression coverage, not a security audit.
 
 ## Questions to practise
@@ -74,6 +78,6 @@ Use this as a preparation sheet, not as a script to memorise. Be ready to explai
 
 - The demo graph and reports are fictional; the map is schematic.
 - The urgency weights are an example policy, not a validated safety metric.
-- The planner evaluates at most 100 active reports per request, ranked by severity then age; it exposes considered/omitted counts. Its hour limit covers estimated on-site repair labour only, not travel time. It does not optimise travel cost in repair selection, assign specialty-matched crews, or model shifts/time windows.
+- The planner evaluates at most 50 active reports for the public demo preview (`₹200,000` / `48 hrs`) and 100 active reports for admin runs (`₹5,000,000` / `80 hrs`), ranked by severity then age; it exposes considered/omitted counts and skipped reasons. Its hour limit covers estimated on-site repair labour only, not travel time. It does not optimise travel cost in repair selection, assign specialty-matched crews, or model shifts/time windows.
 - Database-backed API integration tests are present in CI. A production security audit, email-based account recovery, reliable backups, file upload/storage and moderation/privacy controls are still outstanding.
 - Add a public demo URL to the repository only after deploying and manually verifying login, reports, admin controls and planner behaviour.

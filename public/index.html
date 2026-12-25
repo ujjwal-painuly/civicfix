@@ -14,6 +14,7 @@
     <a class="brand" href="#home" aria-label="CivicFix home"><span class="brand-icon">C</span><span>CivicFix<small>COMMUNITY HELP DESK</small></span></a>
     <nav class="main-nav" aria-label="Main navigation">
       <a href="#how">How it works</a>
+      <a href="#demo-planner">Demo planner</a>
       <a href="#reports">Recent reports</a>
       <a href="#track">Track a report</a>
     </nav>
@@ -32,6 +33,7 @@
         <p>Report potholes, broken streetlights, waste and other public problems. Follow your report as it moves towards resolution.</p>
         <div class="hero-actions">
           <button id="report-cta" class="button button-primary" type="button">Report a problem <span>→</span></button>
+          <a class="button button-dark" href="#demo-planner">Try demo planner</a>
           <a class="button button-outline" href="#track">Track a report</a>
         </div>
         <div class="hero-note"><span>✓</span> Simple to use. Easy to follow. Open to everyone.</div>
@@ -61,6 +63,36 @@
         <article><span class="how-number">01</span><div><h3>Report the problem</h3><p>Choose what is wrong, where it is and describe it in a few words.</p></div></article>
         <article><span class="how-number">02</span><div><h3>Get a reference number</h3><p>Keep your complaint reference so you can find the report again.</p></div></article>
         <article><span class="how-number">03</span><div><h3>Follow the progress</h3><p>Check whether the report is open, being worked on or resolved.</p></div></article>
+      </div>
+    </section>
+
+    <section id="demo-planner" class="section demo-planner-section">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">NO LOGIN REQUIRED · READ-ONLY PREVIEW</span>
+          <h2>Try demo planner</h2>
+          <p>See which open repairs fit your budget and crew hours, why others were skipped, and the shortest road route connecting them.</p>
+        </div>
+      </div>
+      <div class="demo-planner-card">
+        <form id="demo-planner-form" class="demo-planner-form">
+          <label class="field">Repair budget (₹)
+            <input name="budget" type="number" min="1000" max="200000" step="1000" value="50000" required>
+            <small class="field-hint">₹1,000 – ₹2,00,000</small>
+          </label>
+          <label class="field">Crew repair hours
+            <input name="maxCrewHours" type="number" min="1" max="48" step="1" value="24" required>
+            <small class="field-hint">1 – 48 hrs (on-site labour only)</small>
+          </label>
+          <label class="field">Start location
+            <select id="demo-start-node" name="startNodeId" required>
+              <option value="depot" selected>Repair Depot</option>
+            </select>
+            <small class="field-hint">Closed roads are avoided</small>
+          </label>
+          <button id="demo-planner-submit" class="button button-primary" type="submit">Run demo plan</button>
+        </form>
+        <div id="demo-plan-result" class="demo-plan-result hidden" aria-live="polite"></div>
       </div>
     </section>
 
@@ -94,8 +126,6 @@
             <select name="severity" required><option value="2">Low</option><option value="3" selected>Normal</option><option value="5">Urgent</option></select>
           </label>
         </div>
-        <input type="hidden" name="estimatedCost" value="10000">
-        <input type="hidden" name="estimatedHours" value="4">
         <div class="form-footer"><p>Only share information about the public problem. Do not include private personal details.</p><button class="button button-primary" type="submit">Submit report <span>→</span></button></div>
       </form>
     </section>
@@ -125,8 +155,20 @@
           <button class="filter-button" data-filter="In progress" type="button">In progress</button>
           <button class="filter-button" data-filter="Resolved" type="button">Resolved</button>
         </div>
-        <input id="report-search" class="search-input" type="search" placeholder="Search by issue or location" aria-label="Search reports">
+        <div class="filter-inputs">
+          <select id="report-category-filter" class="category-select" aria-label="Filter by category">
+            <option value="">All categories</option>
+            <option>Road damage</option>
+            <option>Streetlight</option>
+            <option>Waste</option>
+            <option>Water leak</option>
+            <option>Accessibility</option>
+            <option>Other</option>
+          </select>
+          <input id="report-search" class="search-input" type="search" maxlength="100" placeholder="Search all reports" aria-label="Search reports">
+        </div>
       </div>
+      <p id="report-summary" class="report-summary" aria-live="polite"></p>
       <div id="report-grid" class="report-grid"><div class="loading-state">Loading recent reports…</div></div>
       <div class="load-more-row"><button id="load-more-button" class="button button-outline hidden" type="button">Load more reports</button></div>
     </section>
@@ -144,6 +186,8 @@
             <button class="button button-dark" type="submit">Prepare repair plan</button>
           </form>
           <div id="plan-result" class="plan-result hidden"></div>
+          <div class="section-heading compact-heading"><div><h2>Road segments</h2><p>Close or reopen a road segment. Both the admin and public demo planners route around closed roads.</p></div></div>
+          <div id="admin-roads" class="admin-roads"></div>
         </div>
       </details>
     </section>

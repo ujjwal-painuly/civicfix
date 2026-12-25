@@ -20,11 +20,14 @@ function publicUser(row) { return { id: Number(row.id), name: row.name, email: r
 
 router.post('/register', authLimiter, async (req, res, next) => {
   try {
-    const name = String(req.body.name || '').trim();
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const password = String(req.body.password || '');
+    if (typeof req.body?.name !== 'string' || typeof req.body?.email !== 'string' || typeof req.body?.password !== 'string') {
+      return res.status(400).json({ error: 'Name, email and password must be text values.' });
+    }
+    const name = req.body.name.trim();
+    const email = req.body.email.trim().toLowerCase();
+    const password = req.body.password;
     if (name.length < 2 || name.length > 100) return res.status(400).json({ error: 'Name must be 2–100 characters.' });
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
     // bcrypt silently ignores bytes after 72, so reject longer passwords instead of truncating them.
     if (password.length < 10 || Buffer.byteLength(password) > 72) return res.status(400).json({ error: 'Password must be 10 characters or more and at most 72 bytes.' });
     const passwordHash = await bcrypt.hash(password, 12);
@@ -40,15 +43,22 @@ router.post('/register', authLimiter, async (req, res, next) => {
 
 router.post('/login', authLimiter, async (req, res, next) => {
   try {
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const password = String(req.body.password || '');
+    if (typeof req.body?.email !== 'string' || typeof req.body?.password !== 'string') {
+      await auditEvent(req, 'auth.login.failure', { outcome: 'failure' });
+      return res.status(401).json({ error: 'Email or password is incorrect.' });
+    }
+    const email = req.body.email.trim().toLowerCase();
+    const password = req.body.password;
+    // Reject overlong passwords identically for all accounts so bcrypt never hashes oversized input
+    // and never accepts a >72-byte suffix after truncation.
+    if (!email || email.length > 254 || !password || Buffer.byteLength(password) > 72) {
+      await auditEvent(req, 'auth.login.failure', { outcome: 'failure' });
+      return res.status(401).json({ error: 'Email or password is incorrect.' });
+    }
     const { rows } = await query('SELECT id,name,email,password_hash,role,token_version FROM users WHERE email=$1', [email]);
     const row = rows[0];
     const passwordOk = await bcrypt.compare(password, row ? row.password_hash : DUMMY_HASH);
-    // bcrypt truncates input after 72 bytes. Reject overlong values even if their first
-    // 72 bytes match the stored password, otherwise an appended suffix could authenticate.
-    const passwordWithinLimit = Buffer.byteLength(password) <= 72;
-    if (!row || !passwordWithinLimit || !passwordOk) {
+    if (!row || !passwordOk) {
       await auditEvent(req, 'auth.login.failure', { outcome: 'failure' });
       return res.status(401).json({ error: 'Email or password is incorrect.' });
     }

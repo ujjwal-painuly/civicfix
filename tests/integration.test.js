@@ -25,6 +25,7 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
   const password = ('E2E-' + randomUUID() + 'X'.repeat(72)).slice(0, 72);
   let userId = null;
   let reportId = null;
+  let title = null;
   let citizenCookie = null;
   let adminCookie = null;
 
@@ -78,17 +79,23 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.ok(preview.body.totalCost <= preview.body.budget);
       assert.ok(preview.body.totalHours <= preview.body.maxCrewHours);
       assert.ok(Array.isArray(preview.body.selectedReports));
+      assert.ok(Array.isArray(preview.body.skippedReports));
       assert.ok(preview.body.selectedReports.every((report) => !Object.hasOwn(report, 'createdBy')));
+      assert.ok(preview.body.skippedReports.every((report) => !Object.hasOwn(report, 'createdBy') && Boolean(report.reason)));
       assert.ok(['held-karp-exact', 'nearest-neighbour-heuristic'].includes(preview.body.routeMethod));
       const activeReports = await getMongoDb().collection('reports').countDocuments({ status: { $in: ['Open', 'In progress'] } });
       assert.equal(preview.body.candidateReportsConsidered + preview.body.candidateReportsOmitted, activeReports);
-      assert.equal(preview.body.candidateLimit, 100);
+      assert.equal(preview.body.candidateLimit, 50);
       assert.equal(preview.body.workHoursModel, 'repair-labour-only');
       const runsAfter = await query('SELECT COUNT(*)::int AS count FROM planning_runs');
       assert.equal(runsAfter.rows[0].count, runsBefore.rows[0].count, 'public preview must not persist a planning run');
 
       const invalidPreview = await call('/api/planning/demo?budget=500&maxCrewHours=40&startNodeId=depot');
       assert.equal(invalidPreview.response.status, 400);
+      const overBudgetPreview = await call('/api/planning/demo?budget=250000&maxCrewHours=40&startNodeId=depot');
+      assert.equal(overBudgetPreview.response.status, 400);
+      const overHoursPreview = await call('/api/planning/demo?budget=60000&maxCrewHours=49&startNodeId=depot');
+      assert.equal(overHoursPreview.response.status, 400);
     });
 
     await t.test('unsafe requests require a same-origin header', async () => {
@@ -156,14 +163,20 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       });
       assert.equal(unauthenticated.response.status, 401);
 
-      const title = 'E2E test report ' + randomUUID();
+      title = 'E2E test report ' + randomUUID();
+      // Intentionally send spoofed cost/hours; the server must derive them from category.
       const created = await call('/api/reports', {
         method: 'POST', cookie: citizenCookie,
         body: { title, description: 'A durable integration test report for database persistence.', category: 'Road damage', nodeId: 'central-square', severity: 4, estimatedCost: 5000, estimatedHours: 2 }
       });
       assert.equal(created.response.status, 201, JSON.stringify(created.body));
+      assert.equal(created.body.report.estimatedCost, 18000);
+      assert.equal(created.body.report.estimatedHours, 7);
       reportId = created.body.report._id;
-      assert.ok(await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title }));
+      const savedDoc = await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title });
+      assert.ok(savedDoc);
+      assert.equal(savedDoc.estimatedCost, 18000);
+      assert.equal(savedDoc.estimatedHours, 7);
       const tracked = await call('/api/reports/' + reportId);
       assert.equal(tracked.response.status, 200);
       assert.equal(tracked.body.report._id, reportId);
@@ -214,6 +227,11 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(status.response.status, 200, JSON.stringify(status.body));
       const inProgress = await call('/api/reports?status=In%20progress&page=1&limit=50');
       assert.ok(inProgress.body.reports.some((report) => report._id === reportId));
+      const searched = await call('/api/reports?status=In%20progress&category=Road%20damage&q=' + encodeURIComponent(title) + '&page=1&limit=1');
+      assert.equal(searched.response.status, 200);
+      assert.equal(searched.body.total, 1);
+      assert.equal(searched.body.totalPages, 1);
+      assert.equal(searched.body.reports[0]._id, reportId);
 
       const plan = await call('/api/planning/optimize', {
         method: 'POST', cookie: adminCookie,

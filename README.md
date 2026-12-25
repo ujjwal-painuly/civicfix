@@ -13,46 +13,49 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 ## What it does
 
 - Citizen registration and sign-in, with passwords hashed using bcrypt and an HttpOnly session cookie containing a signed JWT.
-- Report roads, streetlights, waste, water leaks and accessibility issues with location, severity, repair cost and work-hour estimates.
-- Admin dashboard to update report statuses and mark road segments as open or closed.
+- Report roads, streetlights, waste, water leaks and accessibility issues with location and severity; illustrative repair cost and work-hour estimates are assigned server-side from the issue category so clients cannot spoof planner inputs.
+- Admin dashboard to update report statuses, close or reopen road segments, and save repair plans.
+- **Public demo planner (no login required):** right on the homepage, try different budgets, crew hours and start locations to see selected repairs in visit order, skipped repairs with clear reasons (unreachable, over budget/hours, or lower-priority trade-off), and a schematic SVG shortest-path route map.
 - **Graph / Dijkstra:** models the road network as an adjacency list and uses a binary min-heap priority queue to find shortest paths while skipping closed roads.
 - **Dynamic programming / 0/1 knapsack:** chooses reachable repair issues with the highest urgency score while respecting both the repair budget and the single crew's available work hours. Costs are rounded up to ₹1,000 units.
 - **Route ordering:** up to 12 stops are ordered *exactly* with Held-Karp bitmask DP over Dijkstra shortest-path distances (open route, no return to depot); beyond 12 it falls back to a nearest-neighbour heuristic and says so in the API response (`routeMethod`).
-- **Candidate scope:** each plan evaluates at most 100 active reports, ranked by severity and then age to avoid considering only the newest submissions. The API reports how many candidates were considered and omitted.
+- **Candidate & demo scope:** admin plans evaluate up to 100 active reports (`₹5,000,000` / `80 hrs`). The unauthenticated `/api/planning/demo` endpoint is rate-limited (`20 req/min` per IP) and capped tighter (`₹200,000` / `48 hrs` / `50` candidates) to keep DP memory and CPU bounded on free hosting. Both report considered and omitted counts.
 - **Work-hour scope:** the hour constraint covers estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.
-- PostgreSQL stores users, crews, graph nodes/edges and planning history. MongoDB stores flexible citizen issue reports.
-- Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests.
+- PostgreSQL stores users, crews, graph nodes/edges, planning history and audit logs. MongoDB stores flexible citizen issue reports.
+- Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report search, status/category filtering and pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/route unit/property/integration tests.
 
 ## Key user flows
 
-1. Browse recent complaints without signing in.
-2. Create a citizen account only when you are ready to submit a report.
-3. Submit a short complaint using a category, nearby landmark, urgency and description. The demo fills in illustrative repair estimates automatically.
-4. Keep the full complaint reference shown after submission and use **Track a report** to view its latest status.
-5. Administrators use a separate workspace to update complaint statuses and prepare repair plans. The public page does not expose algorithm terminology or road-network controls.
+1. Browse recent complaints without signing in, filtering by status or category and searching across the whole database with pagination.
+2. Open **Try demo planner** on the homepage without signing in to preview selected/skipped repairs, reasons and the shortest road route.
+3. Create a citizen account only when you are ready to submit a report.
+4. Submit a short complaint using a category, nearby landmark, urgency and description. The server automatically assigns illustrative repair cost and hour estimates based on category.
+5. Keep the full complaint reference shown after submission and use **Track a report** to view its latest status.
+6. Administrators use a separate workspace to update complaint statuses, close/reopen road segments and save repair plans.
 
 ## Try the live demo
 
 1. Open the [CivicFix live app](https://civicfix-7q99.onrender.com).
-2. Browse the recent sample complaints and filter by status.
-3. Select **Report a problem** to create a citizen account, then submit a complaint using one of the sample landmarks.
-4. Copy the full complaint reference and use **Track a report** to check its status.
-5. Administrator access is configured separately; the admin workspace contains status management and repair planning.
+2. Try the **Demo planner** on the homepage to test budget, crew hours and start location changes without logging in.
+3. Browse the recent sample complaints, filter by status/category, and search across all reports.
+4. Select **Report a problem** to create a citizen account, then submit a complaint using one of the sample landmarks.
+5. Copy the full complaint reference and use **Track a report** to check its status.
+6. Administrator access is configured separately; the admin workspace contains status management, road-closure toggles and saved repair planning.
 
 The [sample planner API response](https://civicfix-7q99.onrender.com/api/planning/demo?budget=60000&maxCrewHours=40&startNodeId=depot) is also available for reviewers who prefer to inspect JSON. The hosted Render service uses a free plan and may need a short cold start after inactivity.
 
 ## Technology stack
 
-- Frontend: semantic HTML, CSS, browser JavaScript
+- Frontend: semantic HTML, CSS, browser JavaScript (with schematic SVG route view)
 - Backend: Node.js, Express
-- Data: PostgreSQL (SQL) and MongoDB
+- Data: PostgreSQL (SQL) and MongoDB (`mongodb` 7.10.x)
 - Algorithms: Dijkstra with a min-priority queue; 0/1 knapsack DP; Held-Karp bitmask DP
 - Tests: Node's built-in test runner
 - Local databases: Docker Compose
 
 ## Run locally
 
-Prerequisites: Node.js 20+, Docker Desktop with Compose, and a terminal. Start from the extracted project directory.
+Prerequisites: Node.js 20.19+, Docker Desktop with Compose, and a terminal. Start from the extracted or cloned project directory.
 
 1. Copy `.env.example` to `.env` and replace `JWT_SECRET` with a random secret at least 32 characters long. For local-only demo you can keep the other example values.
 
@@ -121,13 +124,15 @@ A separate **Live deployment smoke check** workflow is available via **Actions �
 | `POST` | `/api/auth/logout` | Public | Clear session cookie |
 | `GET` | `/api/auth/me` | Signed in | Current user |
 | `GET` | `/api/dashboard/summary` | Public | Summary metrics |
-| `GET` | `/api/reports` | Public | Browse issue reports |
-| `POST` | `/api/reports` | Signed in | Submit an issue |
+| `GET` | `/api/reports` | Public | Search/filter/paginate reports (`status`, `category`, `q`, `page`, `limit`) |
+| `GET` | `/api/reports/:id` | Public | Track a single report by reference ID |
+| `POST` | `/api/reports` | Signed in | Submit an issue (cost/hours assigned server-side by category) |
 | `PATCH` | `/api/reports/:id/status` | Admin | Change an issue status |
 | `GET` | `/api/graph` | Public | Road network nodes and edges |
 | `PATCH` | `/api/graph/edges/:id/status` | Admin | Open/close road segment |
 | `GET` | `/api/crews` | Public | Crew directory |
-| `POST` | `/api/planning/optimize` | Admin | Run DP selection and route planning |
+| `GET` | `/api/planning/demo` | Public | Rate-limited read-only preview (`budget` ≤ ₹200k, `maxCrewHours` ≤ 48, 50 candidates) |
+| `POST` | `/api/planning/optimize` | Admin | Run DP selection, skipped-report analysis, route ordering and save history |
 | `GET` | `/api/planning/history` | Admin | Recent plans |
 
 ## Architecture and deployment
