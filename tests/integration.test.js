@@ -224,6 +224,11 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(status.response.status, 200, JSON.stringify(status.body));
       const inProgress = await call('/api/reports?status=In%20progress&page=1&limit=50');
       assert.ok(inProgress.body.reports.some((report) => report._id === reportId));
+      const searched = await call('/api/reports?status=In%20progress&category=Road%20damage&q=' + encodeURIComponent(title) + '&page=1&limit=1');
+      assert.equal(searched.response.status, 200);
+      assert.equal(searched.body.total, 1);
+      assert.equal(searched.body.totalPages, 1);
+      assert.equal(searched.body.reports[0]._id, reportId);
 
       const plan = await call('/api/planning/optimize', {
         method: 'POST', cookie: adminCookie,

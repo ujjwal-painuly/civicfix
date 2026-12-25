@@ -123,8 +123,20 @@
           <button class="filter-button" data-filter="In progress" type="button">In progress</button>
           <button class="filter-button" data-filter="Resolved" type="button">Resolved</button>
         </div>
-        <input id="report-search" class="search-input" type="search" placeholder="Search by issue or location" aria-label="Search reports">
+        <div class="filter-inputs">
+          <select id="report-category-filter" class="category-select" aria-label="Filter by category">
+            <option value="">All categories</option>
+            <option>Road damage</option>
+            <option>Streetlight</option>
+            <option>Waste</option>
+            <option>Water leak</option>
+            <option>Accessibility</option>
+            <option>Other</option>
+          </select>
+          <input id="report-search" class="search-input" type="search" maxlength="100" placeholder="Search all reports" aria-label="Search reports">
+        </div>
       </div>
+      <p id="report-summary" class="report-summary" aria-live="polite"></p>
       <div id="report-grid" class="report-grid"><div class="loading-state">Loading recent reports…</div></div>
       <div class="load-more-row"><button id="load-more-button" class="button button-outline hidden" type="button">Load more reports</button></div>
     </section>

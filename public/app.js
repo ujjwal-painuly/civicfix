@@ -1,9 +1,11 @@
 const $ = (selector) => document.querySelector(selector);
 const state = {
   user: null, nodes: [], reports: [], page: 0, limit: 20, total: 0,
-  hasMore: false, filter: 'All', search: '', authMode: 'register',
+  hasMore: false, filter: 'All', category: '', search: '', authMode: 'register',
   returnToReport: false, lastSubmittedId: null
 };
+let reportsRequestSeq = 0;
+let searchDebounceTimer;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 }[char]));
@@ -91,16 +93,16 @@ function renderMetrics(summary) {
   $('#metric-resolved').textContent = summary.resolved ?? '—';
 }
 function renderReports() {
-  const query = state.search.trim().toLowerCase();
-  const shown = state.reports.filter((report) => {
-    const matchesSearch = !query || [report.title, report.description, report.category, report.locationName]
-      .some((value) => String(value || '').toLowerCase().includes(query));
-    return matchesSearch;
-  });
-  $('#report-count'); // no count element on purpose: the list stays uncluttered.
-  $('#load-more-button').classList.toggle('hidden', !state.hasMore || state.filter !== 'All');
+  const shown = state.reports;
+  const summary = $('#report-summary');
+  if (summary) {
+    summary.textContent = state.total
+      ? `Showing ${shown.length} of ${state.total} matching report${state.total === 1 ? '' : 's'}`
+      : 'No matching reports found';
+  }
+  $('#load-more-button').classList.toggle('hidden', !state.hasMore);
   if (!shown.length) {
-    $('#report-grid').innerHTML = '<div class="loading-state">No reports found. Try another search or status filter.</div>';
+    $('#report-grid').innerHTML = '<div class="loading-state">No reports found. Try another search, category or status filter.</div>';
     return;
   }
   $('#report-grid').innerHTML = shown.map((report) => {
@@ -119,10 +121,15 @@ function renderReports() {
   }).join('');
 }
 async function loadReports(reset = true) {
+  const requestSeq = ++reportsRequestSeq;
   const page = reset ? 1 : state.page + 1;
   const params = new URLSearchParams({ page:String(page), limit:String(state.limit) });
   if (state.filter !== 'All') params.set('status', state.filter);
+  if (state.category) params.set('category', state.category);
+  const query = state.search.trim();
+  if (query) params.set('q', query);
   const result = await api('/api/reports?' + params.toString());
+  if (requestSeq !== reportsRequestSeq) return;
   state.reports = reset ? result.reports : state.reports.concat(result.reports);
   state.page = result.page;
   state.total = result.total;
@@ -282,9 +289,16 @@ document.querySelectorAll('[data-filter]').forEach((button) => button.addEventLi
     item.classList.toggle('active', item === button));
   loadReports(true).catch((error) => toast(error.message, true));
 }));
+$('#report-category-filter').addEventListener('change', (event) => {
+  state.category = event.target.value;
+  loadReports(true).catch((error) => toast(error.message, true));
+});
 $('#report-search').addEventListener('input', (event) => {
   state.search = event.target.value;
-  renderReports();
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    loadReports(true).catch((error) => toast(error.message, true));
+  }, 250);
 });
 $('#load-more-button').addEventListener('click', async (event) => {
   const button = event.currentTarget;

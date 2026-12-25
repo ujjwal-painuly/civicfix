@@ -20,21 +20,57 @@ function getCategoryEstimate(category) {
     : null;
 }
 
+const VALID_STATUSES = new Set(['Open', 'In progress', 'Resolved']);
+const MAX_SEARCH_LENGTH = 100;
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parseStrictInt(raw, fallback) {
+  if (raw === undefined) return fallback;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) return NaN;
+  return Number(raw.trim());
+}
+
 router.get('/', async (req, res, next) => {
   try {
-    const status = req.query.status ? String(req.query.status) : null;
-    if (status && !['Open', 'In progress', 'Resolved'].includes(status)) {
+    const status = req.query.status === undefined || req.query.status === '' ? null : req.query.status;
+    if (status !== null && (typeof status !== 'string' || !VALID_STATUSES.has(status))) {
       return res.status(400).json({ error: 'Invalid report status filter.' });
     }
-    const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
-    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    const category = req.query.category === undefined || req.query.category === '' ? null : req.query.category;
+    if (category !== null && !getCategoryEstimate(category)) {
+      return res.status(400).json({ error: 'Invalid report category filter.' });
+    }
+    if (req.query.q !== undefined && typeof req.query.q !== 'string') {
+      return res.status(400).json({ error: 'Invalid search query.' });
+    }
+    const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (search.length > MAX_SEARCH_LENGTH) {
+      return res.status(400).json({ error: `Search query must be at most ${MAX_SEARCH_LENGTH} characters.` });
+    }
+    const limit = parseStrictInt(req.query.limit, 20);
+    const page = parseStrictInt(req.query.page, 1);
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
       return res.status(400).json({ error: 'Page size must be an integer between 1 and 50.' });
     }
     if (!Number.isInteger(page) || page < 1 || page > 10000) {
       return res.status(400).json({ error: 'Page must be an integer between 1 and 10000.' });
     }
-    const filter = status ? { status } : {};
+    const filter = {};
+    if (status) filter.status = status;
+    if (category) filter.category = category;
+    if (search) {
+      // Escape regex metacharacters so user input is matched literally and cannot cause ReDoS.
+      const pattern = new RegExp(escapeRegex(search), 'i');
+      filter.$or = [
+        { title: pattern },
+        { description: pattern },
+        { category: pattern },
+        { locationName: pattern }
+      ];
+    }
     const collection = getMongoDb().collection('reports');
     const [total, docs] = await Promise.all([
       collection.countDocuments(filter),
@@ -43,12 +79,13 @@ router.get('/', async (req, res, next) => {
     const names = await query('SELECT id,name,zone FROM graph_nodes');
     const nodeLookup = new Map(names.rows.map((n) => [n.id, n]));
     const isAdmin = req.user?.role === 'admin';
+    const totalPages = Math.max(1, Math.ceil(total / limit));
     res.json({
       reports: docs.map(({ createdBy, ...d }) => ({
         ...d, ...(isAdmin ? { createdBy } : {}), _id: String(d._id),
         node: nodeLookup.get(d.nodeId) || null
       })),
-      page, limit, total, hasMore: page * limit < total
+      page, limit, total, totalPages, hasMore: page * limit < total
     });
   } catch (error) { next(error); }
 });
