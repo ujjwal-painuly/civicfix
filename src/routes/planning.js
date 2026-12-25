@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { getMongoDb } = require('../db/mongo');
 const { query } = require('../db/postgres');
 const { requireAdmin } = require('../middleware/auth');
@@ -8,8 +9,17 @@ const { planCrewRoute } = require('../services/routePlanner');
 const { auditEvent } = require('../services/audit');
 const router = express.Router();
 const MAX_PLANNING_CANDIDATES = 100;
+// This public endpoint performs CPU- and memory-intensive optimisation. The default
+// in-memory store is suitable for this single-instance demo; use a shared store if scaled.
+const publicPlannerPreviewLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many public repair-plan previews. Try again in 15 minutes.' }
+});
 
-router.get('/demo', async (req, res, next) => {
+router.get('/demo', publicPlannerPreviewLimiter, async (req, res, next) => {
   try {
     const budget = req.query.budget === undefined ? 50000 : Number(req.query.budget);
     const maxCrewHours = req.query.maxCrewHours === undefined ? 40 : Number(req.query.maxCrewHours);

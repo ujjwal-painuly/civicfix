@@ -19,6 +19,7 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 - **Dynamic programming / 0/1 knapsack:** chooses reachable repair issues with the highest urgency score while respecting both the repair budget and the single crew's available work hours. Costs are rounded up to ₹1,000 units.
 - **Route ordering:** up to 12 stops are ordered *exactly* with Held-Karp bitmask DP over Dijkstra shortest-path distances (open route, no return to depot); beyond 12 it falls back to a nearest-neighbour heuristic and says so in the API response (`routeMethod`).
 - **Candidate scope:** each plan evaluates at most 100 active reports, ranked by severity and then age to avoid considering only the newest submissions. The API reports how many candidates were considered and omitted.
+- **Public planner protection:** the read-only preview is limited to 10 requests per IP per 15 minutes to reduce repeated unauthenticated optimisation load. The built-in in-memory limiter is per service instance; a shared store is needed before horizontal scaling.
 - **Work-hour scope:** the hour constraint covers estimated on-site repair labour only. Travel time is not deducted; route distance is reported separately.
 - PostgreSQL stores users, crews, graph nodes/edges and planning history. MongoDB stores flexible citizen issue reports.
 - Responsive HTML/CSS/vanilla JavaScript frontend with server-backed report pagination, same-origin mutation checks, short versioned sessions, structured audit events and algorithm/API integration tests.

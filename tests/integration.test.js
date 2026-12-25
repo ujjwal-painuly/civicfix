@@ -89,6 +89,15 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
 
       const invalidPreview = await call('/api/planning/demo?budget=500&maxCrewHours=40&startNodeId=depot');
       assert.equal(invalidPreview.response.status, 400);
+
+      // Two preview requests above plus eight more reach the per-IP limit of ten.
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const repeatedPreview = await call('/api/planning/demo?budget=1000&maxCrewHours=1&startNodeId=depot');
+        assert.equal(repeatedPreview.response.status, 200, JSON.stringify(repeatedPreview.body));
+      }
+      const throttledPreview = await call('/api/planning/demo?budget=1000&maxCrewHours=1&startNodeId=depot');
+      assert.equal(throttledPreview.response.status, 429);
+      assert.match(throttledPreview.body.error, /Too many public repair-plan previews/);
     });
 
     await t.test('unsafe requests require a same-origin header', async () => {
