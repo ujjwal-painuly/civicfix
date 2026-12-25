@@ -5,7 +5,20 @@ const { query } = require('../db/postgres');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { auditEvent } = require('../services/audit');
 const router = express.Router();
-const categories = new Set(['Road damage', 'Streetlight', 'Waste', 'Water leak', 'Accessibility', 'Other']);
+const CATEGORY_ESTIMATES = Object.freeze({
+  'Road damage': Object.freeze({ estimatedCost: 18000, estimatedHours: 7 }),
+  Streetlight: Object.freeze({ estimatedCost: 8000, estimatedHours: 3 }),
+  Waste: Object.freeze({ estimatedCost: 4000, estimatedHours: 2 }),
+  'Water leak': Object.freeze({ estimatedCost: 26000, estimatedHours: 9 }),
+  Accessibility: Object.freeze({ estimatedCost: 14000, estimatedHours: 6 }),
+  Other: Object.freeze({ estimatedCost: 10000, estimatedHours: 4 })
+});
+
+function getCategoryEstimate(category) {
+  return typeof category === 'string' && Object.hasOwn(CATEGORY_ESTIMATES, category)
+    ? CATEGORY_ESTIMATES[category]
+    : null;
+}
 
 router.get('/', async (req, res, next) => {
   try {
@@ -67,19 +80,18 @@ router.post('/', requireAuth, async (req, res, next) => {
   try {
     const title = String(req.body.title || '').trim();
     const description = String(req.body.description || '').trim();
-    const category = String(req.body.category || 'Other');
+    const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
     const nodeId = String(req.body.nodeId || '');
     const severity = Number(req.body.severity);
-    const estimatedCost = Number(req.body.estimatedCost);
-    const estimatedHours = Number(req.body.estimatedHours);
+    const estimate = getCategoryEstimate(category);
     if (title.length < 5 || title.length > 120) return res.status(400).json({ error: 'Title must be 5–120 characters.' });
     if (description.length < 10 || description.length > 1000) return res.status(400).json({ error: 'Description must be 10–1,000 characters.' });
-    if (!categories.has(category)) return res.status(400).json({ error: 'Choose a supported issue category.' });
+    if (!estimate) return res.status(400).json({ error: 'Choose a supported issue category.' });
     if (!Number.isInteger(severity) || severity < 1 || severity > 5) return res.status(400).json({ error: 'Severity must be 1–5.' });
-    if (!Number.isInteger(estimatedCost) || estimatedCost < 1000 || estimatedCost > 500000) return res.status(400).json({ error: 'Estimated cost must be ₹1,000–₹500,000.' });
-    if (!Number.isInteger(estimatedHours) || estimatedHours < 1 || estimatedHours > 500) return res.status(400).json({ error: 'Estimated hours must be 1–500.' });
     const node = await query('SELECT id,name FROM graph_nodes WHERE id=$1', [nodeId]);
     if (!node.rows.length) return res.status(400).json({ error: 'Choose a location from the list.' });
+    // Always derive repair cost and hours on the server so clients cannot skew the planner.
+    const { estimatedCost, estimatedHours } = estimate;
     const report = { title, description, category, nodeId, locationName: node.rows[0].name, severity, estimatedCost, estimatedHours, status: 'Open', createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date() };
     const result = await getMongoDb().collection('reports').insertOne(report);
     await auditEvent(req, 'report.create', { resourceType: 'report', resourceId: result.insertedId });
@@ -99,4 +111,6 @@ router.patch('/:id/status', requireAdmin, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.CATEGORY_ESTIMATES = CATEGORY_ESTIMATES;
+router.getCategoryEstimate = getCategoryEstimate;
 module.exports = router;

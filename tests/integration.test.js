@@ -157,13 +157,19 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(unauthenticated.response.status, 401);
 
       const title = 'E2E test report ' + randomUUID();
+      // Intentionally send spoofed cost/hours; the server must derive them from category.
       const created = await call('/api/reports', {
         method: 'POST', cookie: citizenCookie,
         body: { title, description: 'A durable integration test report for database persistence.', category: 'Road damage', nodeId: 'central-square', severity: 4, estimatedCost: 5000, estimatedHours: 2 }
       });
       assert.equal(created.response.status, 201, JSON.stringify(created.body));
+      assert.equal(created.body.report.estimatedCost, 18000);
+      assert.equal(created.body.report.estimatedHours, 7);
       reportId = created.body.report._id;
-      assert.ok(await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title }));
+      const savedDoc = await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title });
+      assert.ok(savedDoc);
+      assert.equal(savedDoc.estimatedCost, 18000);
+      assert.equal(savedDoc.estimatedHours, 7);
       const tracked = await call('/api/reports/' + reportId);
       assert.equal(tracked.response.status, 200);
       assert.equal(tracked.body.report._id, reportId);
