@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { user: null, nodes: [], edges: [], reports: [], reportPage: 0, reportLimit: 20, reportTotal: 0, reportsHasMore: false, plan: null, filter: 'All', authMode: 'login' };
+const state = { user: null, nodes: [], edges: [], reports: [], reportPage: 0, reportLimit: 20, reportTotal: 0, reportsHasMore: false, plan: null, filter: 'All', authMode: 'login', returnToReport: false };
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0));
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -94,15 +94,19 @@ function renderReports() {
     return `<article class="report-card">
       <div class="report-top"><span class="category-tag">${esc(report.category)}</span><span class="status-tag ${statusClass(report.status)}">${esc(report.status)}</span></div>
       <h3>${esc(report.title)}</h3><p class="report-description">${esc(report.description)}</p>
-      <div class="report-meta"><span>⌖ ${esc(report.locationName || report.node?.name || report.nodeId)}</span><span class="severity ${severity >= 4 ? 'high' : ''}"><i class="severity-mark"></i> Severity ${severity}/5</span><span>${money(report.estimatedCost)}</span><span>${formatDate(report.createdAt)}</span></div>
-      ${state.user?.role === 'admin' ? `<div class="report-admin-row"><select aria-label="Update status for ${esc(report.title)}" data-status-id="${esc(report._id)}">${statusOptions}</select><button class="small-button" data-update-status="${esc(report._id)}">Save status</button></div>` : ''}
+      <div class="report-meta"><span>⌖ ${esc(report.locationName || report.node?.name || report.nodeId)}</span><span class="report-reference">Ref. CF-${esc(String(report._id).slice(-6).toUpperCase())}</span><span>${formatDate(report.createdAt)}</span></div>
+      ${state.user?.role === 'admin' ? `<p class="admin-estimate">Priority ${severity}/5 · Planning estimate ${money(report.estimatedCost)} · ${Number(report.estimatedHours || 0)} crew hours</p><div class="report-admin-row"><select aria-label="Update status for ${esc(report.title)}" data-status-id="${esc(report._id)}">${statusOptions}</select><button class="small-button" data-update-status="${esc(report._id)}">Save status</button></div>` : ''}
     </article>`;
   }).join('');
 }
 
 function fillNodeSelect(select, selected = '') {
   if (!select) return;
-  select.innerHTML = state.nodes.map((node) => `<option value="${esc(node.id)}" ${node.id === selected ? 'selected' : ''}>${esc(node.name)} · ${esc(node.zone)}</option>`).join('');
+  const isReportLocation = select.id === 'report-location';
+  const placeholder = isReportLocation ? '<option value="" disabled>Choose the nearest landmark…</option>' : '';
+  select.innerHTML = placeholder + state.nodes.map((node) => `<option value="${esc(node.id)}" ${node.id === selected ? 'selected' : ''}>${esc(node.name)} · ${esc(node.zone)}</option>`).join('');
+  if (isReportLocation && !selected) select.value = '';
+  else if (selected) select.value = selected;
 }
 
 function edgeKey(a, b) { return [String(a), String(b)].sort().join('|'); }
@@ -188,7 +192,15 @@ async function loadAll() {
 }
 
 $('#auth-open').addEventListener('click', () => openAuth('login'));
-$('#report-cta').addEventListener('click', () => state.user ? $('#report-section').scrollIntoView({ behavior: 'smooth' }) : openAuth('login'));
+$('#report-cta').addEventListener('click', () => {
+  if (state.user) {
+    $('#report-section').scrollIntoView({ behavior: 'smooth' });
+    $('#report-form input[name="title"]').focus({ preventScroll: true });
+  } else {
+    state.returnToReport = true;
+    openAuth('login');
+  }
+});
 $('#auth-close').addEventListener('click', closeAuth);
 $('#auth-section').addEventListener('click', (event) => { if (event.target.id === 'auth-section') closeAuth(); });
 document.querySelectorAll('[data-auth-mode]').forEach((button) => button.addEventListener('click', () => setAuthMode(button.dataset.authMode)));
@@ -207,6 +219,11 @@ $('#auth-form').addEventListener('submit', async (event) => {
     const result = await api(endpoint, { method: 'POST', body: JSON.stringify(payload) });
     setUser(result.user); closeAuth(); event.currentTarget.reset(); await loadAll();
     toast(`Welcome, ${result.user.name}.`);
+    if (state.returnToReport) {
+      state.returnToReport = false;
+      $('#report-section').scrollIntoView({ behavior: 'smooth' });
+      $('#report-form input[name="title"]').focus({ preventScroll: true });
+    }
   } catch (error) { toast(error.message, true); }
   finally { submit.disabled = false; setAuthMode(state.authMode); }
 });
@@ -227,11 +244,28 @@ $('#refresh-button').addEventListener('click', loadAll);
 $('#report-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
-  payload.severity = Number(payload.severity); payload.estimatedCost = Number(payload.estimatedCost); payload.estimatedHours = Number(payload.estimatedHours);
+  const estimates = {
+    'Road damage': { cost: 18000, hours: 7 },
+    'Streetlight': { cost: 8000, hours: 3 },
+    'Waste': { cost: 4000, hours: 2 },
+    'Water leak': { cost: 26000, hours: 9 },
+    'Accessibility': { cost: 14000, hours: 6 },
+    'Other': { cost: 10000, hours: 4 }
+  };
+  const estimate = estimates[payload.category] || estimates.Other;
+  payload.severity = Number(payload.severity);
+  payload.estimatedCost = estimate.cost;
+  payload.estimatedHours = estimate.hours;
   const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Submitting…';
   try {
-    await api('/api/reports', { method: 'POST', body: JSON.stringify(payload) });
-    event.currentTarget.reset(); toast('Report submitted. Thanks for helping your community.'); await loadAll(); $('#issues').scrollIntoView({ behavior: 'smooth' });
+    const result = await api('/api/reports', { method: 'POST', body: JSON.stringify(payload) });
+    const reference = result.report?._id ? `CF-${String(result.report._id).slice(-6).toUpperCase()}` : 'saved';
+    event.currentTarget.reset();
+    state.filter = 'All';
+    document.querySelectorAll('[data-filter]').forEach((item) => item.classList.toggle('active', item.dataset.filter === 'All'));
+    await loadAll();
+    toast(`Report submitted. Save your reference: ${reference}`);
+    $('#issues').scrollIntoView({ behavior: 'smooth' });
   } catch (error) { toast(error.message, true); }
   finally { button.disabled = false; button.innerHTML = 'Submit report <span>↗</span>'; }
 });
