@@ -60,8 +60,8 @@ flowchart TD
 
 ### Issue submission
 
-1. Signed-in citizen submits title, description, category, location node, severity and estimated cost/time.
-2. API validates fields and confirms the location node exists in PostgreSQL.
+1. Signed-in citizen submits title, description, category, location node and severity.
+2. API validates fields, assigns the category's illustrative repair cost and labour-hour estimates on the server, and confirms the location node exists in PostgreSQL. Client-supplied estimate fields are ignored.
 3. The report document is inserted into MongoDB, the source of truth for report content/status.
 4. A structured audit event is separately written to PostgreSQL without report text, email, or password fields.
 5. The UI refreshes the issue board from the API.

@@ -220,19 +220,8 @@ $('#report-form').addEventListener('submit', async (event) => {
   // Keep a stable reference: Event.currentTarget becomes null after the handler yields.
   const form = event.currentTarget;
   const payload = Object.fromEntries(new FormData(form).entries());
-  const estimates = {
-    'Road damage':{ cost:18000, hours:7 },
-    'Streetlight':{ cost:8000, hours:3 },
-    'Waste':{ cost:4000, hours:2 },
-    'Water leak':{ cost:26000, hours:9 },
-    'Accessibility':{ cost:14000, hours:6 },
-    'Other':{ cost:10000, hours:4 }
-  };
-  const estimate = estimates[payload.category] || estimates.Other;
   payload.severity = Number(payload.severity);
-  payload.estimatedCost = estimate.cost;
-  payload.estimatedHours = estimate.hours;
-  const button = event.currentTarget.querySelector('button[type="submit"]');
+  const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   button.textContent = 'Submitting…';
   try {

@@ -4,8 +4,9 @@ const { getMongoDb } = require('../db/mongo');
 const { query } = require('../db/postgres');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { auditEvent } = require('../services/audit');
+const { getReportEstimate, REPORT_ESTIMATES } = require('../services/reportEstimates');
 const router = express.Router();
-const categories = new Set(['Road damage', 'Streetlight', 'Waste', 'Water leak', 'Accessibility', 'Other']);
+const categories = new Set(Object.keys(REPORT_ESTIMATES));
 
 router.get('/', async (req, res, next) => {
   try {
@@ -70,14 +71,12 @@ router.post('/', requireAuth, async (req, res, next) => {
     const category = String(req.body.category || 'Other');
     const nodeId = String(req.body.nodeId || '');
     const severity = Number(req.body.severity);
-    const estimatedCost = Number(req.body.estimatedCost);
-    const estimatedHours = Number(req.body.estimatedHours);
     if (title.length < 5 || title.length > 120) return res.status(400).json({ error: 'Title must be 5–120 characters.' });
     if (description.length < 10 || description.length > 1000) return res.status(400).json({ error: 'Description must be 10–1,000 characters.' });
     if (!categories.has(category)) return res.status(400).json({ error: 'Choose a supported issue category.' });
     if (!Number.isInteger(severity) || severity < 1 || severity > 5) return res.status(400).json({ error: 'Severity must be 1–5.' });
-    if (!Number.isInteger(estimatedCost) || estimatedCost < 1000 || estimatedCost > 500000) return res.status(400).json({ error: 'Estimated cost must be ₹1,000–₹500,000.' });
-    if (!Number.isInteger(estimatedHours) || estimatedHours < 1 || estimatedHours > 500) return res.status(400).json({ error: 'Estimated hours must be 1–500.' });
+    // Never trust client-supplied estimates; the server owns the category defaults.
+    const { estimatedCost, estimatedHours } = getReportEstimate(category);
     const node = await query('SELECT id,name FROM graph_nodes WHERE id=$1', [nodeId]);
     if (!node.rows.length) return res.status(400).json({ error: 'Choose a location from the list.' });
     const report = { title, description, category, nodeId, locationName: node.rows[0].name, severity, estimatedCost, estimatedHours, status: 'Open', createdBy: Number(req.user.sub), createdAt: new Date(), updatedAt: new Date() };

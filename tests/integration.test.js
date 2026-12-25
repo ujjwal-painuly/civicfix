@@ -159,11 +159,17 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       const title = 'E2E test report ' + randomUUID();
       const created = await call('/api/reports', {
         method: 'POST', cookie: citizenCookie,
-        body: { title, description: 'A durable integration test report for database persistence.', category: 'Road damage', nodeId: 'central-square', severity: 4, estimatedCost: 5000, estimatedHours: 2 }
+        body: { title, description: 'A durable integration test report for database persistence.', category: 'Road damage', nodeId: 'central-square', severity: 4, estimatedCost: 1, estimatedHours: -99 }
       });
       assert.equal(created.response.status, 201, JSON.stringify(created.body));
       reportId = created.body.report._id;
-      assert.ok(await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title }));
+      // Deliberately hostile client values must be ignored in favour of server estimates.
+      assert.equal(created.body.report.estimatedCost, 18000);
+      assert.equal(created.body.report.estimatedHours, 7);
+      const storedReport = await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title });
+      assert.ok(storedReport);
+      assert.equal(storedReport.estimatedCost, 18000);
+      assert.equal(storedReport.estimatedHours, 7);
       const tracked = await call('/api/reports/' + reportId);
       assert.equal(tracked.response.status, 200);
       assert.equal(tracked.body.report._id, reportId);

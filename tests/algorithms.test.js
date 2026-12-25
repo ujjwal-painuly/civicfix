@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { buildGraph, dijkstra } = require('../src/services/graph');
 const { selectRepairsDP, selectRepairsWithHoursDP, scoreIssue } = require('../src/services/optimizer');
 const { planCrewRoute } = require('../src/services/routePlanner');
+const { REPORT_ESTIMATES, getReportEstimate } = require('../src/services/reportEstimates');
 
 test('Dijkstra picks the lowest-distance route, not the fewest edges', () => {
   const nodes = ['A','B','C','D'].map((id) => ({ id }));
@@ -74,4 +75,16 @@ test('2D knapsack DP respects both repair budget and crew working hours', () => 
   assert.equal(plan.totalHours, 5);
   assert.equal(plan.hoursRemaining, 0);
   assert.deepEqual(plan.selected.map((item) => item._id), ['medium-short', 'small-short']);
+});
+
+test('server-side repair estimates are fixed for every supported report category', () => {
+  assert.deepEqual(REPORT_ESTIMATES, {
+    'Road damage': { estimatedCost: 18000, estimatedHours: 7 },
+    'Streetlight': { estimatedCost: 8000, estimatedHours: 3 },
+    'Waste': { estimatedCost: 4000, estimatedHours: 2 },
+    'Water leak': { estimatedCost: 26000, estimatedHours: 9 },
+    'Accessibility': { estimatedCost: 14000, estimatedHours: 6 },
+    'Other': { estimatedCost: 10000, estimatedHours: 4 }
+  });
+  assert.equal(getReportEstimate('Unknown'), null);
 });

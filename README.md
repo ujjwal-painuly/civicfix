@@ -27,7 +27,7 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 
 1. Browse recent complaints without signing in.
 2. Create a citizen account only when you are ready to submit a report.
-3. Submit a short complaint using a category, nearby landmark, urgency and description. The demo fills in illustrative repair estimates automatically.
+3. Submit a short complaint using a category, nearby landmark, urgency and description. The server assigns illustrative repair cost and labour-hour estimates by category; browser-supplied estimate values are ignored.
 4. Keep the full complaint reference shown after submission and use **Track a report** to view its latest status.
 5. Administrators use a separate workspace to update complaint statuses and prepare repair plans. The public page does not expose algorithm terminology or road-network controls.
 
