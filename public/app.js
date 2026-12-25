@@ -57,9 +57,39 @@ function setUser(user) {
   $('#logout-button').classList.toggle('hidden', !user);
   $('#report-section').classList.toggle('hidden', !user || user.role !== 'citizen');
   $('#admin-panel').classList.toggle('hidden', user?.role !== 'admin');
-  if (user?.role === 'admin') $('#admin-summary').textContent =
-    'You are signed in as an administrator. You can update complaint statuses and prepare a repair plan.';
+  if (!user) {
+    state.lastSubmittedId = null;
+    state.returnToReport = false;
+    $('#submission-success').classList.add('hidden');
+    $('#submitted-reference').textContent = '';
+    $('#plan-result').classList.add('hidden');
+    $('#plan-result').innerHTML = '';
+    $('#admin-roads').innerHTML = '';
+  } else if (user.role === 'admin') {
+    $('#admin-summary').textContent =
+      'You are signed in as an administrator. You can update complaint statuses, close or reopen roads, and prepare a repair plan.';
+    renderAdminRoads();
+  }
   renderReports();
+}
+function renderAdminRoads() {
+  const container = $('#admin-roads');
+  if (!container || state.user?.role !== 'admin') return;
+  if (!state.edges.length) {
+    container.innerHTML = '<p class="plan-empty">No road segments loaded.</p>';
+    return;
+  }
+  const nodesById = new Map(state.nodes.map((node) => [node.id, node.name]));
+  container.innerHTML = state.edges.map((edge) => {
+    const a = nodesById.get(edge.source_node_id) || edge.source_node_id;
+    const b = nodesById.get(edge.target_node_id) || edge.target_node_id;
+    const closed = Boolean(edge.is_closed);
+    return `<div class="road-row">
+      <span><strong>${esc(a)} ↔ ${esc(b)}</strong> <small>${Number(edge.distance_km).toFixed(1)} km</small></span>
+      <span class="status-tag ${closed ? 'closed' : 'resolved'}">${closed ? 'Closed' : 'Open'}</span>
+      <button class="small-button" type="button" data-toggle-edge="${Number(edge.id)}" data-next-closed="${closed ? 'false' : 'true'}">${closed ? 'Reopen' : 'Close road'}</button>
+    </div>`;
+  }).join('');
 }
 function openAuth(mode = 'register') {
   setAuthMode(mode);
@@ -150,6 +180,7 @@ async function loadPageData() {
     state.nodes = graph.nodes || [];
     state.edges = graph.edges || [];
     fillLocationOptions();
+    if (state.user?.role === 'admin') renderAdminRoads();
     await loadReports(true);
   } catch (error) {
     $('#report-grid').innerHTML = '<div class="loading-state">' + esc(error.message) + '. Please refresh the page and try again.</div>';
@@ -175,6 +206,10 @@ function focusReportForm() {
   if (!state.user) {
     state.returnToReport = true;
     openAuth('register');
+    return;
+  }
+  if (state.user.role !== 'citizen') {
+    toast('Sign in with a citizen account to submit a new report.', true);
     return;
   }
   $('#report-section').scrollIntoView({ behavior:'smooth' });
@@ -385,6 +420,21 @@ $('#report-grid').addEventListener('click', async (event) => {
     await loadPageData();
   } catch (error) { toast(error.message, true); }
   finally { updateButton.disabled = false; }
+});
+$('#admin-roads').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-toggle-edge]');
+  if (!button || state.user?.role !== 'admin') return;
+  const edgeId = Number(button.dataset.toggleEdge);
+  const isClosed = button.dataset.nextClosed === 'true';
+  button.disabled = true;
+  try {
+    await api('/api/graph/edges/' + encodeURIComponent(edgeId) + '/status', {
+      method:'PATCH', body:JSON.stringify({ isClosed })
+    });
+    toast(isClosed ? 'Road segment closed.' : 'Road segment reopened.');
+    await loadPageData();
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; }
 });
 document.querySelectorAll('[data-filter]').forEach((button) => button.addEventListener('click', () => {
   state.filter = button.dataset.filter;
