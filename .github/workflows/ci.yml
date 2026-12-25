@@ -43,6 +43,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Inspect npm audit advisories
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e 'const r=require("./npm-audit.json"); const vulnerabilities=Object.fromEntries(Object.entries(r.vulnerabilities||{}).map(([name,v])=>[name,{severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==="string"?x:{title:x.title,url:x.url,severity:x.severity,range:x.range})}])); console.log("NPM_AUDIT_SUMMARY_BEGIN"); console.log(JSON.stringify({totals:r.metadata?.vulnerabilities,vulnerabilities},null,2)); console.log("NPM_AUDIT_SUMMARY_END");'
       - name: Check JavaScript syntax across the project
         run: |
           find src public scripts tests -type f -name '*.js' -print0 | xargs -0 -n1 node --check
