@@ -40,6 +40,29 @@ router.get('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+router.get('/:id', async (req, res, next) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!ObjectId.isValid(id)) return res.status(400).json({ error: 'Enter a valid complaint reference.' });
+    const report = await getMongoDb().collection('reports').findOne({ _id: new ObjectId(id) });
+    if (!report) return res.status(404).json({ error: 'No complaint was found for that reference.' });
+    res.json({
+      report: {
+        _id: String(report._id),
+        title: report.title,
+        description: report.description,
+        category: report.category,
+        locationName: report.locationName,
+        status: report.status,
+        severity: report.severity,
+        createdAt: report.createdAt,
+        updatedAt: report.updatedAt
+      }
+    });
+  } catch (error) { next(error); }
+});
+
 router.post('/', requireAuth, async (req, res, next) => {
   try {
     const title = String(req.body.title || '').trim();

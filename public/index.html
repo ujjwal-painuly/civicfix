@@ -3,175 +3,173 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Report local road, streetlight, waste and water issues. Browse reports and follow repair progress with CivicFix.">
-  <meta name="theme-color" content="#111b2e">
-  <title>CivicFix — Report a local problem</title>
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="description" content="Report local civic problems and track their progress with CivicFix.">
+  <title>CivicFix — Report it. Track it.</title>
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/app.js"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <a href="#top" class="brand" aria-label="CivicFix home">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 9.5v13L16 29 4 22.5v-13L16 3Z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m10 16 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span>Civic<span class="brand-light">Fix</span><small>REPORT · TRACK · RESOLVE</small></span>
-      </a>
-      <nav class="nav-links" aria-label="Main navigation">
-        <a href="#how-it-works">How it works</a>
-        <a href="#issues">Recent issues</a>
-        <a href="#city-tools">City team tools</a>
-      </nav>
-      <div class="nav-actions">
-        <span id="user-chip" class="user-chip hidden"></span>
-        <button id="auth-open" class="button button-dark">Sign in</button>
-        <button id="logout-button" class="button button-quiet hidden">Sign out</button>
+  <header class="site-header">
+    <a class="brand" href="#home" aria-label="CivicFix home"><span class="brand-icon">C</span><span>CivicFix<small>COMMUNITY HELP DESK</small></span></a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="#how">How it works</a>
+      <a href="#reports">Recent reports</a>
+      <a href="#track">Track a report</a>
+    </nav>
+    <div class="header-actions">
+      <span id="user-chip" class="user-chip hidden"></span>
+      <button id="auth-open" class="button button-dark" type="button">Sign in</button>
+      <button id="logout-button" class="button button-light hidden" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main id="home">
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow"><i></i> YOUR NEIGHBOURHOOD, IMPROVED</span>
+        <h1>See a problem?<br><span>Let’s fix it.</span></h1>
+        <p>Report potholes, broken streetlights, waste and other public problems. Follow your report as it moves towards resolution.</p>
+        <div class="hero-actions">
+          <button id="report-cta" class="button button-primary" type="button">Report a problem <span>→</span></button>
+          <a class="button button-outline" href="#track">Track a report</a>
+        </div>
+        <div class="hero-note"><span>✓</span> Simple to use. Easy to follow. Open to everyone.</div>
       </div>
-    </header>
+      <div class="hero-card" aria-label="Example complaint progress">
+        <div class="hero-card-head"><span>HOW A REPORT MOVES</span><span class="demo-tag">DEMO</span></div>
+        <div class="progress-step"><span class="step-icon">1</span><div><strong>Report received</strong><small>Your problem is added to the issue board.</small></div><span class="step-check">✓</span></div>
+        <div class="progress-line"></div>
+        <div class="progress-step"><span class="step-icon">2</span><div><strong>Team is working on it</strong><small>The status changes when work begins.</small></div><span class="step-pending">2</span></div>
+        <div class="progress-line"></div>
+        <div class="progress-step"><span class="step-icon">3</span><div><strong>Problem resolved</strong><small>Check back to see the latest update.</small></div><span class="step-pending">3</span></div>
+      </div>
+    </section>
 
-    <main id="top">
-      <section class="hero simple-hero">
-        <div class="hero-copy">
-          <p class="eyebrow"><span class="live-dot"></span> A SIMPLE WAY TO REPORT LOCAL ISSUES</p>
-          <h1>See a problem?<br><span>Let’s get it fixed.</span></h1>
-          <p class="hero-intro">Tell us what is wrong and where it is. CivicFix puts the report on a shared issue board so its progress is easy to follow.</p>
-          <div class="hero-actions">
-            <button id="report-cta" class="button button-lime">Report a problem <span aria-hidden="true">→</span></button>
-            <a href="#issues" class="button button-outline">Browse reported issues</a>
-          </div>
-          <div class="hero-note"><span class="mini-icon">✓</span><span>You can browse reports without an account. Sign in only when you are ready to submit one.</span></div>
-        </div>
-        <div class="hero-art" aria-label="A simple example of the report progress">
-          <div class="art-topline"><span>ONE CLEAR REPORT FLOW</span><span class="status-pill">DEMO</span></div>
-          <div class="journey-list">
-            <div class="journey-step"><span class="journey-number">01</span><div><strong>Report received</strong><small>Tell us what happened and choose a nearby landmark.</small></div><span class="journey-state">Submitted</span></div>
-            <div class="journey-step"><span class="journey-number">02</span><div><strong>Team reviews it</strong><small>The report appears on the shared issue board.</small></div><span class="journey-state">Open</span></div>
-            <div class="journey-step"><span class="journey-number">03</span><div><strong>Repair progress</strong><small>Follow the status until the work is complete.</small></div><span class="journey-state done">Resolved</span></div>
-          </div>
-          <div class="art-bottom"><span><i class="legend-dot"></i> Example status updates</span><span>Fictional demo data</span></div>
-        </div>
-      </section>
+    <section class="stats" aria-label="Community report summary">
+      <article><span>Total reports</span><strong id="metric-total">—</strong><small>Shared with the community</small></article>
+      <article><span>Open</span><strong id="metric-open">—</strong><small>Waiting for action</small></article>
+      <article><span>In progress</span><strong id="metric-progress">—</strong><small>Work has started</small></article>
+      <article><span>Resolved</span><strong id="metric-resolved">—</strong><small>Marked as complete</small></article>
+    </section>
 
-      <section id="how-it-works" class="section-block simple-how">
-        <div class="section-heading">
-          <div><p class="eyebrow">THREE SIMPLE STEPS</p><h2>How CivicFix works</h2><p class="section-subtitle">No technical knowledge needed. Just tell us what you noticed.</p></div>
-        </div>
-        <div class="steps-grid">
-          <article class="step-card"><span class="step-number">1</span><div><h3>Describe the problem</h3><p>Choose a category, add a short title and explain what you saw.</p></div></article>
-          <article class="step-card"><span class="step-number">2</span><div><h3>Choose the nearest place</h3><p>Select the closest landmark from the demo area so the team knows where to look.</p></div></article>
-          <article class="step-card"><span class="step-number">3</span><div><h3>Follow the status</h3><p>Use the issue board to see whether a report is open, in progress or resolved.</p></div></article>
-        </div>
-      </section>
+    <section id="how" class="section how-section">
+      <div class="section-heading">
+        <div><span class="eyebrow">THREE EASY STEPS</span><h2>How CivicFix works</h2><p>No technical knowledge needed. Just tell us what you noticed.</p></div>
+      </div>
+      <div class="how-grid">
+        <article><span class="how-number">01</span><div><h3>Report the problem</h3><p>Choose what is wrong, where it is and describe it in a few words.</p></div></article>
+        <article><span class="how-number">02</span><div><h3>Get a reference number</h3><p>Keep your complaint reference so you can find the report again.</p></div></article>
+        <article><span class="how-number">03</span><div><h3>Follow the progress</h3><p>Check whether the report is open, being worked on or resolved.</p></div></article>
+      </div>
+    </section>
 
-      <section class="metrics" aria-label="Issue statistics">
-        <article class="metric-card"><span class="metric-label">Total reports</span><strong id="metric-total">—</strong><span class="metric-foot">Shown on the issue board</span><span class="metric-icon">▦</span></article>
-        <article class="metric-card"><span class="metric-label">Still open</span><strong id="metric-open">—</strong><span class="metric-foot">Waiting for action</span><span class="metric-icon warm">◷</span></article>
-        <article class="metric-card"><span class="metric-label">High priority</span><strong id="metric-severe">—</strong><span class="metric-foot">Needs closer attention</span><span class="metric-icon red">!</span></article>
-        <article class="metric-card"><span class="metric-label">Demo locations</span><strong id="metric-locations">—</strong><span class="metric-foot">Landmarks in the sample area</span><span class="metric-icon green">⌖</span></article>
-      </section>
-
-      <section id="issues" class="section-block issues-layout">
-        <div class="section-heading">
-          <div><p class="eyebrow">COMMUNITY ISSUE BOARD</p><h2>Reported in the area</h2><p class="section-subtitle">The newest reports appear first. Check the status to follow progress.</p></div>
-          <button id="refresh-button" class="button button-outline" type="button">↻ Refresh</button>
-        </div>
-        <div class="filter-row">
-          <div class="filter-tabs" role="group" aria-label="Filter reports">
-            <button class="filter-button active" data-filter="All" type="button">All</button>
-            <button class="filter-button" data-filter="Open" type="button">Open</button>
-            <button class="filter-button" data-filter="In progress" type="button">In progress</button>
-            <button class="filter-button" data-filter="Resolved" type="button">Resolved</button>
-          </div>
-          <span id="report-count" class="report-count">Loading reports…</span>
-        </div>
-        <div id="report-grid" class="report-grid"><div class="loading-state">Loading reports…</div></div>
-        <div class="load-more-row"><button id="load-more-button" class="button button-outline hidden" type="button">Load more reports</button></div>
-      </section>
-
-      <section id="report-section" class="section-block form-layout hidden">
-        <div class="section-heading">
-          <div><p class="eyebrow">NEW COMMUNITY REPORT</p><h2>What needs attention?</h2><p class="section-subtitle">Fill in these four details. It usually takes less than two minutes.</p></div>
-          <span class="section-number">NEW REPORT</span>
-        </div>
-        <form id="report-form" class="panel form-grid">
-          <label class="field field-full">Short title
-            <input name="title" minlength="5" maxlength="120" placeholder="e.g. Large pothole near the school gate" required>
+    <section id="report-section" class="section report-section hidden">
+      <div class="section-heading">
+        <div><span class="eyebrow">NEW COMPLAINT</span><h2>Tell us what needs fixing</h2><p>Complete the form below. It should take less than two minutes.</p></div>
+      </div>
+      <div id="submission-success" class="success-panel hidden" role="status">
+        <div class="success-icon">✓</div>
+        <div><strong>Your report has been submitted</strong><p>Save this reference number to check the progress later.</p><code id="submitted-reference"></code></div>
+        <button id="track-new-report" class="button button-dark" type="button">View report</button>
+      </div>
+      <form id="report-form" class="form-card">
+        <div class="form-grid">
+          <label class="field field-wide">What is the problem?
+            <input name="title" minlength="5" maxlength="120" placeholder="Example: Large pothole near the school gate" required>
           </label>
-          <label class="field">What type of problem?
+          <label class="field">Type of problem
             <select name="category" required>
-              <option value="" disabled selected>Choose a category…</option>
+              <option value="" disabled selected>Select a category</option>
               <option>Road damage</option><option>Streetlight</option><option>Waste</option><option>Water leak</option><option>Accessibility</option><option>Other</option>
             </select>
           </label>
-          <label class="field">Where is it?
-            <select name="nodeId" id="report-location" required><option value="" disabled selected>Choose the nearest landmark…</option></select>
+          <label class="field">Nearest location
+            <select name="nodeId" id="report-location" required><option value="" disabled selected>Choose a nearby landmark</option></select>
+          </label>
+          <label class="field field-wide">Describe the problem
+            <textarea name="description" rows="4" minlength="10" maxlength="1000" placeholder="What happened? Is it blocking a road or creating a safety risk?" required></textarea>
           </label>
           <label class="field">How urgent is it?
-            <select name="severity" required>
-              <option value="2">Low — can wait</option>
-              <option value="3" selected>Normal — needs attention</option>
-              <option value="5">Urgent — may be unsafe</option>
-            </select>
+            <select name="severity" required><option value="2">Low</option><option value="3" selected>Normal</option><option value="5">Urgent</option></select>
           </label>
-          <label class="field field-full">Describe what you noticed
-            <textarea name="description" rows="4" minlength="10" maxlength="1000" placeholder="What happened? Is it blocking a path or creating a safety risk?" required></textarea>
+        </div>
+        <input type="hidden" name="estimatedCost" value="10000">
+        <input type="hidden" name="estimatedHours" value="4">
+        <div class="form-footer"><p>Only share information about the public problem. Do not include private personal details.</p><button class="button button-primary" type="submit">Submit report <span>→</span></button></div>
+      </form>
+    </section>
+
+    <section id="track" class="section track-section">
+      <div class="track-card">
+        <div><span class="eyebrow">COMPLAINT STATUS</span><h2>Already reported it?</h2><p>Enter the reference number you received after submitting your report.</p></div>
+        <form id="track-form" class="track-form">
+          <label class="field">Your complaint reference
+            <input id="track-reference" name="reference" placeholder="CF- followed by your reference number" required>
           </label>
-          <input type="hidden" name="estimatedCost" value="10000">
-          <input type="hidden" name="estimatedHours" value="4">
-          <div class="field-full report-help"><span class="mini-icon">i</span><p>That’s all we need. A typical repair cost and work-time estimate will be added automatically for the demo planner. Please do not include private personal information.</p></div>
-          <div class="field-full form-footer"><p class="privacy-note">CivicFix is a portfolio demo, not an official government complaint service.</p><button class="button button-dark" type="submit">Submit report <span>→</span></button></div>
+          <button class="button button-dark" type="submit">Find my report</button>
         </form>
-      </section>
+        <div id="track-result" class="track-result hidden" aria-live="polite"></div>
+      </div>
+    </section>
 
-      <details id="city-tools" class="advanced-tools">
-        <summary><span><strong>City team tools</strong><small>Road network and budget-based repair planner</small></span><span class="details-action">Open tools <b>＋</b></span></summary>
-        <div class="advanced-tools-content">
-          <section id="map-section" class="section-block map-layout">
-            <div class="section-heading"><div><p class="eyebrow">DEMO ROAD NETWORK</p><h2>Road connections</h2><p class="section-subtitle">Open roads can be used by a repair team. Closed roads are avoided when a route is calculated.</p></div></div>
-            <div class="network-card">
-              <div class="map-toolbar"><div><span class="map-status-dot"></span><strong>Central district</strong><span class="map-muted">· Sample street graph</span></div><div class="map-legend"><span><i class="legend-line"></i> Open road</span><span><i class="legend-line legend-closed"></i> Closed road</span><span><i class="legend-line legend-route"></i> Planned route</span></div></div>
-              <div id="network-map" class="network-map"><div class="loading-state">Loading the street network…</div></div>
-              <div class="map-caption"><span>Road lengths shown in kilometres</span><span id="map-hint">Admin sign-in is needed to change road status.</span></div>
-            </div>
-          </section>
+    <section id="reports" class="section reports-section">
+      <div class="section-heading reports-heading">
+        <div><span class="eyebrow">COMMUNITY ISSUE BOARD</span><h2>Recent reports</h2><p>See what has been reported and check the latest status.</p></div>
+        <button id="refresh-button" class="button button-outline" type="button">Refresh</button>
+      </div>
+      <div class="report-filters">
+        <div class="filter-tabs" role="group" aria-label="Filter reports">
+          <button class="filter-button active" data-filter="All" type="button">All</button>
+          <button class="filter-button" data-filter="Open" type="button">Open</button>
+          <button class="filter-button" data-filter="In progress" type="button">In progress</button>
+          <button class="filter-button" data-filter="Resolved" type="button">Resolved</button>
+        </div>
+        <input id="report-search" class="search-input" type="search" placeholder="Search by issue or location" aria-label="Search reports">
+      </div>
+      <div id="report-grid" class="report-grid"><div class="loading-state">Loading recent reports…</div></div>
+      <div class="load-more-row"><button id="load-more-button" class="button button-outline hidden" type="button">Load more reports</button></div>
+    </section>
 
-          <section id="planner" class="section-block planner-layout">
-            <div class="section-heading"><div><p class="eyebrow">REPAIR PLANNING</p><h2>Plan within a budget</h2><p class="section-subtitle">Try a read-only preview, or sign in as an administrator to save a repair plan.</p></div></div>
-            <div class="planner-grid">
-              <form id="planner-form" class="panel planner-controls">
-                <div class="panel-title-row"><div><span class="panel-kicker">REPAIR PLAN</span><h3>Set the team's limits</h3></div><span class="pill pill-lime">DEMO</span></div>
-                <label class="field">Starting point<select name="startNodeId" id="planner-start" required></select></label>
-                <label class="field">Available budget (₹)<input name="budget" type="number" min="1000" max="5000000" step="1000" value="50000" required></label>
-                <label class="field">Available repair hours<input name="maxCrewHours" type="number" min="1" max="80" step="1" value="40" required></label>
-                <p class="planner-access-note" id="planner-access-note">Anyone can preview a plan. Administrator sign-in is needed to save it or manage reports and road closures.</p>
-                <button class="button button-lime button-wide" type="submit">Preview repair plan <span>→</span></button>
-              </form>
-              <div id="plan-result" class="panel plan-result"><div class="empty-plan"><span class="empty-plan-icon">⌁</span><h3>Your plan will appear here</h3><p>Choose a budget and available repair hours, then preview a plan based on the sample reports.</p></div></div>
-            </div>
-            <details class="planner-explain"><summary>How is the repair plan calculated?</summary><p>The system selects reachable repairs within the budget and crew-hour limit. Dijkstra finds routes while avoiding closed roads; dynamic programming chooses a repair set that fits the two limits and orders up to 12 stops exactly. This is a small demonstration planner, not a live municipal dispatch system.</p></details>
-          </section>
+    <section id="admin-panel" class="section admin-section hidden">
+      <details class="admin-tools" open>
+        <summary><span><b>Administrator workspace</b><small>Manage reports and prepare repair work</small></span><span class="admin-tag">ADMIN</span></summary>
+        <div class="admin-content">
+          <div class="section-heading compact-heading"><div><h2>Report management</h2><p>Update the status after reviewing a complaint.</p></div></div>
+          <div class="admin-stats"><span id="admin-summary">Loading reports…</span></div>
+          <div class="section-heading compact-heading"><div><h2>Repair plan</h2><p>Choose a budget and available repair hours. CivicFix will suggest which open jobs fit.</p></div></div>
+          <form id="planner-form" class="planner-form">
+            <label class="field">Repair budget (₹)<input name="budget" type="number" min="1000" max="5000000" step="1000" value="50000" required></label>
+            <label class="field">Available repair hours<input name="maxCrewHours" type="number" min="1" max="80" value="40" required></label>
+            <button class="button button-dark" type="submit">Prepare repair plan</button>
+          </form>
+          <div id="plan-result" class="plan-result hidden"></div>
         </div>
       </details>
+    </section>
 
-      <section id="auth-section" class="auth-section hidden" aria-labelledby="auth-title">
-        <div class="auth-panel">
-          <button id="auth-close" class="modal-close" aria-label="Close sign in">×</button>
-          <p class="eyebrow">WELCOME TO CIVICFIX</p>
-          <h2 id="auth-title">Sign in to report an issue</h2>
-          <p class="section-subtitle" id="auth-subtitle">Create a free citizen account to submit a report and follow its progress.</p>
-          <div class="auth-tabs"><button type="button" class="auth-tab active" data-auth-mode="login">Sign in</button><button type="button" class="auth-tab" data-auth-mode="register">Create account</button></div>
-          <form id="auth-form" class="auth-form">
-            <label id="name-field" class="field hidden">Your name<input name="name" minlength="2" maxlength="100" autocomplete="name" placeholder="Your name"></label>
-            <label class="field">Email<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
-            <label class="field">Password<input name="password" type="password" minlength="10" maxlength="72" autocomplete="current-password" placeholder="At least 10 characters" required></label>
-            <button id="auth-submit" type="submit" class="button button-dark button-wide">Sign in</button>
-            <p class="auth-demo">Anyone can create a citizen account. Administrator access is configured separately by the project owner.</p>
-          </form>
+    <section id="auth-section" class="auth-overlay hidden" aria-labelledby="auth-title">
+      <div class="auth-card">
+        <button id="auth-close" class="auth-close" type="button" aria-label="Close">×</button>
+        <span class="eyebrow">WELCOME TO CIVICFIX</span>
+        <h2 id="auth-title">Create an account</h2>
+        <p id="auth-subtitle">Sign in or create a free citizen account to submit a report.</p>
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-auth-mode="register">Create account</button>
+          <button type="button" class="auth-tab" data-auth-mode="login">Sign in</button>
         </div>
-      </section>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    </main>
+        <form id="auth-form">
+          <label id="name-field" class="field">Your name<input name="name" minlength="2" maxlength="100" autocomplete="name" placeholder="Your name"></label>
+          <label class="field">Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+          <label class="field">Password<input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" placeholder="At least 10 characters" required></label>
+          <button id="auth-submit" class="button button-primary button-full" type="submit">Create account</button>
+          <p class="auth-help">A citizen account is only needed to submit a new report. You can browse and track reports without signing in.</p>
+        </form>
+      </div>
+    </section>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </main>
 
-    <footer class="footer"><a href="#top" class="footer-brand">CivicFix<span>.</span></a><p>Report local problems and follow their progress.</p><span>FICTIONAL DEMO DATA · NOT AN OFFICIAL CITY SERVICE</span></footer>
-  </div>
+  <footer class="site-footer"><a class="brand" href="#home"><span class="brand-icon">C</span><span>CivicFix<small>COMMUNITY HELP DESK</small></span></a><p>A portfolio demo using fictional sample reports. Not an official government complaint service.</p></footer>
 </body>
 </html>

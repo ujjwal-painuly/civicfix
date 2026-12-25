@@ -164,6 +164,14 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.equal(created.response.status, 201, JSON.stringify(created.body));
       reportId = created.body.report._id;
       assert.ok(await getMongoDb().collection('reports').findOne({ _id: new ObjectId(reportId), title }));
+      const tracked = await call('/api/reports/' + reportId);
+      assert.equal(tracked.response.status, 200);
+      assert.equal(tracked.body.report._id, reportId);
+      assert.equal(tracked.body.report.title, title);
+      assert.equal(tracked.body.report.status, 'Open');
+      assert.equal(Object.hasOwn(tracked.body.report, 'createdBy'), false);
+      const missingTrack = await call('/api/reports/' + new ObjectId().toHexString());
+      assert.equal(missingTrack.response.status, 404);
       const listed = await call('/api/reports?page=1&limit=50');
       assert.ok(listed.body.reports.some((report) => report._id === reportId));
 

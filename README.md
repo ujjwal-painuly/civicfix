@@ -25,18 +25,19 @@ CivicFix is a portfolio-grade full-stack application for reporting local infrast
 
 ## Key user flows
 
-1. Create a citizen account and sign in.
-2. Submit an infrastructure report tied to a seeded map location.
-3. Browse reports and filter by status.
-4. Any visitor can preview a read-only repair plan; admins can additionally update report statuses, change road closures and save planning runs.
-5. Planner returns a budget-fitting repair selection plus a route through reachable locations.
+1. Browse recent complaints without signing in.
+2. Create a citizen account only when you are ready to submit a report.
+3. Submit a short complaint using a category, nearby landmark, urgency and description. The demo fills in illustrative repair estimates automatically.
+4. Keep the full complaint reference shown after submission and use **Track a report** to view its latest status.
+5. Administrators use a separate workspace to update complaint statuses and prepare repair plans. The public page does not expose algorithm terminology or road-network controls.
 
-## Try the live demo without an account
+## Try the live demo
 
-1. Open the [CivicFix live app](https://civicfix-7q99.onrender.com) and scroll to **Make the budget count**.
-2. Change the repair budget or crew-hour limit and select **Preview repair plan**. The public preview runs the same graph, selection and route-ordering algorithms without creating a database record.
-3. Inspect the selected repairs, remaining budget, crew hours, route distance and route order.
-4. Create a citizen account only when you want to submit a report. Admin-only report updates, road closures and saved planning history remain protected.
+1. Open the [CivicFix live app](https://civicfix-7q99.onrender.com).
+2. Browse the recent sample complaints and filter by status.
+3. Select **Report a problem** to create a citizen account, then submit a complaint using one of the sample landmarks.
+4. Copy the full complaint reference and use **Track a report** to check its status.
+5. Administrator access is configured separately; the admin workspace contains status management and repair planning.
 
 The [sample planner API response](https://civicfix-7q99.onrender.com/api/planning/demo?budget=60000&maxCrewHours=40&startNodeId=depot) is also available for reviewers who prefer to inspect JSON. The hosted Render service uses a free plan and may need a short cold start after inactivity.
 
