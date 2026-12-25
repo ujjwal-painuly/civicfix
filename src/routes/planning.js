@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { getMongoDb } = require('../db/mongo');
 const { query } = require('../db/postgres');
 const { requireAdmin } = require('../middleware/auth');
@@ -8,17 +9,42 @@ const { planCrewRoute } = require('../services/routePlanner');
 const { auditEvent } = require('../services/audit');
 const router = express.Router();
 const MAX_PLANNING_CANDIDATES = 100;
+const DEMO_LIMITS = Object.freeze({
+  minBudget: 1000,
+  maxBudget: 200000,
+  minCrewHours: 1,
+  maxCrewHours: 48,
+  maxCandidates: 50,
+  rateLimitPerMinute: 20
+});
 
-router.get('/demo', async (req, res, next) => {
+const demoPlannerLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: DEMO_LIMITS.rateLimitPerMinute,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many demo planner requests. Please wait a minute and try again.' }
+});
+
+function parseStrictInt(raw, fallback) {
+  if (raw === undefined) return fallback;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) return NaN;
+  return Number(raw.trim());
+}
+
+router.get('/demo', demoPlannerLimiter, async (req, res, next) => {
   try {
-    const budget = req.query.budget === undefined ? 50000 : Number(req.query.budget);
-    const maxCrewHours = req.query.maxCrewHours === undefined ? 40 : Number(req.query.maxCrewHours);
-    const startNodeId = String(req.query.startNodeId || 'depot');
-    if (!Number.isInteger(budget) || budget < 1000 || budget > 5000000) {
-      return res.status(400).json({ error: 'Budget must be an integer between ₹1,000 and ₹5,000,000.' });
+    const budget = parseStrictInt(req.query.budget, 50000);
+    const maxCrewHours = parseStrictInt(req.query.maxCrewHours, 40);
+    const startNodeId = req.query.startNodeId === undefined ? 'depot' : req.query.startNodeId;
+    if (typeof startNodeId !== 'string' || !startNodeId.trim()) {
+      return res.status(400).json({ error: 'Select a valid crew start location.' });
     }
-    if (!Number.isInteger(maxCrewHours) || maxCrewHours < 1 || maxCrewHours > 80) {
-      return res.status(400).json({ error: 'Crew hours must be an integer between 1 and 80.' });
+    if (!Number.isInteger(budget) || budget < DEMO_LIMITS.minBudget || budget > DEMO_LIMITS.maxBudget) {
+      return res.status(400).json({ error: 'Demo budget must be an integer between ₹1,000 and ₹2,00,000.' });
+    }
+    if (!Number.isInteger(maxCrewHours) || maxCrewHours < DEMO_LIMITS.minCrewHours || maxCrewHours > DEMO_LIMITS.maxCrewHours) {
+      return res.status(400).json({ error: 'Demo crew hours must be an integer between 1 and 48.' });
     }
 
     const [nodeResult, edgeResult] = await Promise.all([
@@ -38,7 +64,7 @@ router.get('/demo', async (req, res, next) => {
         // scoreIssue is severity * 100 + an age bonus capped at 30;
         // severity descending, then oldest first, keeps the highest-scoring candidates.
         .sort({ severity: -1, createdAt: 1, _id: 1 })
-        .limit(MAX_PLANNING_CANDIDATES)
+        .limit(DEMO_LIMITS.maxCandidates)
         .toArray()
     ]);
     const candidateReportsOmitted = Math.max(0, totalCandidateReports - reports.length);
@@ -77,7 +103,13 @@ router.get('/demo', async (req, res, next) => {
       excludedUnreachable: reports.length - reachableReports.length,
       candidateReportsConsidered: reports.length,
       candidateReportsOmitted,
-      candidateLimit: MAX_PLANNING_CANDIDATES,
+      candidateLimit: DEMO_LIMITS.maxCandidates,
+      limits: {
+        minBudget: DEMO_LIMITS.minBudget,
+        maxBudget: DEMO_LIMITS.maxBudget,
+        minCrewHours: DEMO_LIMITS.minCrewHours,
+        maxCrewHours: DEMO_LIMITS.maxCrewHours
+      },
       workHoursModel: 'repair-labour-only',
       routeMethod: plannedRoute.method,
       note: plannedRoute.method === 'held-karp-exact'
@@ -154,4 +186,5 @@ router.get('/history', requireAdmin, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.DEMO_LIMITS = DEMO_LIMITS;
 module.exports = router;

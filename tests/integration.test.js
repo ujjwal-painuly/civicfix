@@ -82,13 +82,17 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.ok(['held-karp-exact', 'nearest-neighbour-heuristic'].includes(preview.body.routeMethod));
       const activeReports = await getMongoDb().collection('reports').countDocuments({ status: { $in: ['Open', 'In progress'] } });
       assert.equal(preview.body.candidateReportsConsidered + preview.body.candidateReportsOmitted, activeReports);
-      assert.equal(preview.body.candidateLimit, 100);
+      assert.equal(preview.body.candidateLimit, 50);
       assert.equal(preview.body.workHoursModel, 'repair-labour-only');
       const runsAfter = await query('SELECT COUNT(*)::int AS count FROM planning_runs');
       assert.equal(runsAfter.rows[0].count, runsBefore.rows[0].count, 'public preview must not persist a planning run');
 
       const invalidPreview = await call('/api/planning/demo?budget=500&maxCrewHours=40&startNodeId=depot');
       assert.equal(invalidPreview.response.status, 400);
+      const overBudgetPreview = await call('/api/planning/demo?budget=250000&maxCrewHours=40&startNodeId=depot');
+      assert.equal(overBudgetPreview.response.status, 400);
+      const overHoursPreview = await call('/api/planning/demo?budget=60000&maxCrewHours=49&startNodeId=depot');
+      assert.equal(overHoursPreview.response.status, 400);
     });
 
     await t.test('unsafe requests require a same-origin header', async () => {
