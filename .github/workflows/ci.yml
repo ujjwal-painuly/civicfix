@@ -2,6 +2,9 @@ name: CI
 on:
   push:
   pull_request:
+
+permissions:
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -42,7 +45,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Regenerate lockfile and apply compatible audit fixes
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts
       - run: npm ci
+      - name: Require a clean npm audit
+        run: npm audit --audit-level=low
       - name: Inspect npm audit advisories
         run: |
           npm audit --json > npm-audit.json || true
@@ -55,3 +64,15 @@ jobs:
       - run: npm run test:integration
         env:
           RUN_DB_INTEGRATION: '1'
+      - name: Commit audited dependency lockfile
+        if: github.ref == 'refs/heads/fix/async-form-reset' && github.event_name == 'push'
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "Dependency manifests are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "Fix npm audit dependency advisories"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
