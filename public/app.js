@@ -191,7 +191,8 @@ $('#logout-button').addEventListener('click', async () => {
 });
 $('#auth-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
   const registering = state.authMode === 'register';
   const button = $('#auth-submit');
   button.disabled = true;
@@ -202,7 +203,7 @@ $('#auth-form').addEventListener('submit', async (event) => {
     });
     setUser(result.user);
     closeAuth();
-    event.currentTarget.reset();
+    form.reset();
     await loadPageData();
     toast('Welcome, ' + result.user.name + '.');
     if (state.returnToReport && result.user.role === 'citizen') {
@@ -215,7 +216,8 @@ $('#auth-form').addEventListener('submit', async (event) => {
 });
 $('#report-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
   const estimates = {
     'Road damage':{ cost:18000, hours:7 },
     'Streetlight':{ cost:8000, hours:3 },
@@ -228,7 +230,7 @@ $('#report-form').addEventListener('submit', async (event) => {
   payload.severity = Number(payload.severity);
   payload.estimatedCost = estimate.cost;
   payload.estimatedHours = estimate.hours;
-  const button = event.currentTarget.querySelector('button[type="submit"]');
+  const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   button.textContent = 'Submitting…';
   try {
@@ -236,7 +238,7 @@ $('#report-form').addEventListener('submit', async (event) => {
     state.lastSubmittedId = result.report._id;
     $('#submitted-reference').textContent = referenceFor(result.report._id);
     $('#submission-success').classList.remove('hidden');
-    event.currentTarget.reset();
+    form.reset();
     await loadPageData();
     toast('Report submitted successfully.');
     $('#submission-success').scrollIntoView({ behavior:'smooth', block:'center' });
