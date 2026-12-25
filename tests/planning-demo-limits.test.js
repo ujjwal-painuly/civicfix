@@ -143,3 +143,35 @@ test('GET /api/planning/demo returns 429 after exceeding per-minute rate limit',
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('GET /api/planning/demo reports skipped reasons for unreachable, over-limit, and trade-off repairs', async () => {
+  const docs = [
+    { _id: 'sel', title: 'Urgent central pothole', category: 'Road damage', nodeId: 'central-square', locationName: 'Central Square', severity: 5, estimatedCost: 18000, estimatedHours: 7, status: 'Open', createdAt: new Date('2026-12-01T00:00:00Z') },
+    { _id: 'tradeoff', title: 'Minor lamp issue', category: 'Streetlight', nodeId: 'central-square', locationName: 'Central Square', severity: 1, estimatedCost: 6000, estimatedHours: 2, status: 'Open', createdAt: new Date('2026-12-10T00:00:00Z') },
+    { _id: 'too-costly', title: 'Big pipe replacement', category: 'Water leak', nodeId: 'central-square', locationName: 'Central Square', severity: 4, estimatedCost: 26000, estimatedHours: 4, status: 'Open', createdAt: new Date('2026-12-02T00:00:00Z') },
+    { _id: 'too-long', title: 'Multi-day road rebuild', category: 'Road damage', nodeId: 'central-square', locationName: 'Central Square', severity: 4, estimatedCost: 10000, estimatedHours: 20, status: 'Open', createdAt: new Date('2026-12-03T00:00:00Z') },
+    { _id: 'both-over', title: 'Major bridge repair', category: 'Road damage', nodeId: 'central-square', locationName: 'Central Square', severity: 5, estimatedCost: 40000, estimatedHours: 25, status: 'Open', createdAt: new Date('2026-12-04T00:00:00Z') },
+    { _id: 'island', title: 'Disconnected zone leak', category: 'Water leak', nodeId: 'isolated-node', locationName: 'Isolated Zone', severity: 5, estimatedCost: 5000, estimatedHours: 2, status: 'Open', createdAt: new Date('2026-12-05T00:00:00Z') }
+  ];
+  const { app } = createServer(docs);
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+
+  try {
+    const res = await fetch(`${base}/api/planning/demo?budget=20000&maxCrewHours=8&startNodeId=depot`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.selectedReports.length, 1);
+    assert.equal(body.selectedReports[0].id, 'sel');
+    assert.equal(body.selectedReports[0].stopNumber, 1);
+    const reasons = new Map(body.skippedReports.map((item) => [item.id, item.reasonCode]));
+    assert.equal(reasons.get('tradeoff'), 'lower-priority-tradeoff');
+    assert.equal(reasons.get('too-costly'), 'exceeds-budget');
+    assert.equal(reasons.get('too-long'), 'exceeds-hours');
+    assert.equal(reasons.get('both-over'), 'exceeds-budget-and-hours');
+    assert.equal(reasons.get('island'), 'unreachable');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

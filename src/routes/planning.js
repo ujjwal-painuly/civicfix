@@ -32,6 +32,47 @@ function parseStrictInt(raw, fallback) {
   return Number(raw.trim());
 }
 
+function buildSkippedReports(allCandidates, reachableIds, selectedIds, budget, maxCrewHours) {
+  const skipped = [];
+  for (const issue of allCandidates) {
+    const id = String(issue._id);
+    if (selectedIds.has(id)) continue;
+    const cost = Number(issue.estimatedCost || 0);
+    const hours = Math.max(1, Math.ceil(Number(issue.estimatedHours) || 1));
+    let reasonCode = 'lower-priority-tradeoff';
+    let reason = 'Fits on its own, but skipped because another combination achieved a higher priority score within the budget and hour limits.';
+
+    if (!reachableIds.has(id)) {
+      reasonCode = 'unreachable';
+      reason = 'Location cannot be reached from the selected start point (closed or disconnected road).';
+    } else if (cost > budget && hours > maxCrewHours) {
+      reasonCode = 'exceeds-budget-and-hours';
+      reason = 'Alone exceeds both the budget and available repair hours.';
+    } else if (cost > budget) {
+      reasonCode = 'exceeds-budget';
+      reason = 'Repair cost alone exceeds the available budget.';
+    } else if (hours > maxCrewHours) {
+      reasonCode = 'exceeds-hours';
+      reason = 'Repair time alone exceeds the available crew hours.';
+    }
+
+    skipped.push({
+      id,
+      title: issue.title,
+      category: issue.category,
+      nodeId: issue.nodeId,
+      locationName: issue.locationName,
+      severity: issue.severity,
+      estimatedCost: issue.estimatedCost,
+      estimatedHours: issue.estimatedHours,
+      priorityScore: scoreIssue(issue),
+      reasonCode,
+      reason
+    });
+  }
+  return skipped;
+}
+
 router.get('/demo', demoPlannerLimiter, async (req, res, next) => {
   try {
     const budget = parseStrictInt(req.query.budget, 50000);
@@ -70,10 +111,13 @@ router.get('/demo', demoPlannerLimiter, async (req, res, next) => {
     const candidateReportsOmitted = Math.max(0, totalCandidateReports - reports.length);
     const fromStart = shortestPathsFrom(graph, startNodeId).distances;
     const reachableReports = reports.filter((issue) => Number.isFinite(fromStart.get(issue.nodeId) ?? Infinity));
+    const reachableIds = new Set(reachableReports.map((issue) => String(issue._id)));
     const optimised = selectRepairsWithHoursDP(reachableReports, budget, maxCrewHours);
     const plannedRoute = planCrewRoute(graph, startNodeId, optimised.selected);
-    const selectedReports = plannedRoute.orderedReports.map((issue) => ({
+    const selectedIds = new Set(plannedRoute.orderedReports.map((issue) => String(issue._id)));
+    const selectedReports = plannedRoute.orderedReports.map((issue, index) => ({
       id: String(issue._id),
+      stopNumber: index + 1,
       title: issue.title,
       category: issue.category,
       nodeId: issue.nodeId,
@@ -83,12 +127,14 @@ router.get('/demo', demoPlannerLimiter, async (req, res, next) => {
       estimatedHours: issue.estimatedHours,
       priorityScore: scoreIssue(issue)
     }));
+    const skippedReports = buildSkippedReports(reports, reachableIds, selectedIds, budget, maxCrewHours);
     const nodesById = new Map(nodeResult.rows.map((node) => [node.id, node]));
     const routeNodes = plannedRoute.routeNodeIds.map((id) => nodesById.get(id)).filter(Boolean);
 
     // This endpoint is intentionally read-only: it neither saves a planning run nor writes audit events.
     res.json({
       demo: true,
+      startNodeId,
       budget,
       totalCost: optimised.totalCost,
       budgetRemaining: budget - optimised.totalCost,
@@ -98,6 +144,7 @@ router.get('/demo', demoPlannerLimiter, async (req, res, next) => {
       priorityScore: optimised.priorityScore,
       totalDistanceKm: plannedRoute.totalDistanceKm,
       selectedReports,
+      skippedReports,
       routeNodes,
       legs: plannedRoute.legs,
       excludedUnreachable: reports.length - reachableReports.length,
@@ -147,9 +194,12 @@ router.post('/optimize', requireAdmin, async (req, res, next) => {
     // One single-source Dijkstra from the depot answers reachability for every report at once.
     const fromStart = shortestPathsFrom(graph, startNodeId).distances;
     const reachableReports = reports.filter((issue) => Number.isFinite(fromStart.get(issue.nodeId) ?? Infinity));
+    const reachableIds = new Set(reachableReports.map((issue) => String(issue._id)));
     const optimised = selectRepairsWithHoursDP(reachableReports, budget, maxCrewHours);
     const plannedRoute = planCrewRoute(graph, startNodeId, optimised.selected);
-    const selected = plannedRoute.orderedReports.map((r) => ({ ...r, _id: String(r._id), priorityScore: scoreIssue(r) }));
+    const selectedIds = new Set(plannedRoute.orderedReports.map((r) => String(r._id)));
+    const selected = plannedRoute.orderedReports.map((r, index) => ({ ...r, _id: String(r._id), stopNumber: index + 1, priorityScore: scoreIssue(r) }));
+    const skippedReports = buildSkippedReports(reports, reachableIds, selectedIds, budget, maxCrewHours);
     const nodesById = new Map(nodeResult.rows.map((n) => [n.id, n]));
     const routeNodes = plannedRoute.routeNodeIds.map((id) => nodesById.get(id)).filter(Boolean);
     const saved = await query(
@@ -159,10 +209,11 @@ router.post('/optimize', requireAdmin, async (req, res, next) => {
     await auditEvent(req, 'planning.optimize', { resourceType: 'planning_run', resourceId: saved.rows[0].id });
     res.json({
       planId: Number(saved.rows[0].id), createdAt: saved.rows[0].created_at,
+      startNodeId,
       budget, totalCost: optimised.totalCost, budgetRemaining: budget - optimised.totalCost,
       maxCrewHours, totalHours: optimised.totalHours, hoursRemaining: maxCrewHours - optimised.totalHours,
       priorityScore: optimised.priorityScore, totalDistanceKm: plannedRoute.totalDistanceKm,
-      selectedReports: selected, routeNodes, legs: plannedRoute.legs,
+      selectedReports: selected, skippedReports, routeNodes, legs: plannedRoute.legs,
       excludedUnreachable: reports.length - reachableReports.length,
       candidateReportsConsidered: reports.length,
       candidateReportsOmitted,

@@ -78,7 +78,9 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       assert.ok(preview.body.totalCost <= preview.body.budget);
       assert.ok(preview.body.totalHours <= preview.body.maxCrewHours);
       assert.ok(Array.isArray(preview.body.selectedReports));
+      assert.ok(Array.isArray(preview.body.skippedReports));
       assert.ok(preview.body.selectedReports.every((report) => !Object.hasOwn(report, 'createdBy')));
+      assert.ok(preview.body.skippedReports.every((report) => !Object.hasOwn(report, 'createdBy') && Boolean(report.reason)));
       assert.ok(['held-karp-exact', 'nearest-neighbour-heuristic'].includes(preview.body.routeMethod));
       const activeReports = await getMongoDb().collection('reports').countDocuments({ status: { $in: ['Open', 'In progress'] } });
       assert.equal(preview.body.candidateReportsConsidered + preview.body.candidateReportsOmitted, activeReports);

@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const state = {
-  user: null, nodes: [], reports: [], page: 0, limit: 20, total: 0,
+  user: null, nodes: [], edges: [], reports: [], page: 0, limit: 20, total: 0,
   hasMore: false, filter: 'All', category: '', search: '', authMode: 'register',
   returnToReport: false, lastSubmittedId: null
 };
@@ -85,6 +85,13 @@ function fillLocationOptions() {
   const select = $('#report-location');
   select.innerHTML = '<option value="" disabled selected>Choose a nearby landmark</option>' +
     state.nodes.map((node) => `<option value="${esc(node.id)}">${esc(node.name)} · ${esc(node.zone)}</option>`).join('');
+  const demoStart = $('#demo-start-node');
+  if (demoStart && state.nodes.length) {
+    const previous = demoStart.value || 'depot';
+    demoStart.innerHTML = state.nodes.map((node) =>
+      `<option value="${esc(node.id)}" ${node.id === previous ? 'selected' : ''}>${esc(node.name)} · ${esc(node.zone)}</option>`
+    ).join('');
+  }
 }
 function renderMetrics(summary) {
   $('#metric-total').textContent = summary.total ?? '—';
@@ -141,6 +148,7 @@ async function loadPageData() {
     const [summary, graph] = await Promise.all([api('/api/dashboard/summary'), api('/api/graph')]);
     renderMetrics(summary);
     state.nodes = graph.nodes || [];
+    state.edges = graph.edges || [];
     fillLocationOptions();
     await loadReports(true);
   } catch (error) {
@@ -172,14 +180,109 @@ function focusReportForm() {
   $('#report-section').scrollIntoView({ behavior:'smooth' });
   $('#report-form input[name="title"]').focus({ preventScroll:true });
 }
-function renderPlan(plan) {
-  const result = $('#plan-result');
+function buildRouteSvg(plan) {
+  if (!state.nodes.length) return '';
+  const nodesById = new Map(state.nodes.map((node) => [node.id, node]));
+  const routeNodeIds = (plan.routeNodes || []).map((node) => node.id);
+  const activeEdges = new Set();
+  for (let i = 1; i < routeNodeIds.length; i++) {
+    const a = routeNodeIds[i - 1];
+    const b = routeNodeIds[i];
+    activeEdges.add(a < b ? `${a}|${b}` : `${b}|${a}`);
+  }
+  const stopNumbersByNode = new Map();
+  for (const item of plan.selectedReports || []) {
+    const list = stopNumbersByNode.get(item.nodeId) || [];
+    list.push(item.stopNumber || list.length + 1);
+    stopNumbersByNode.set(item.nodeId, list);
+  }
+  const edgeLines = state.edges.map((edge) => {
+    const a = nodesById.get(edge.source_node_id);
+    const b = nodesById.get(edge.target_node_id);
+    if (!a || !b) return '';
+    const key = edge.source_node_id < edge.target_node_id
+      ? `${edge.source_node_id}|${edge.target_node_id}`
+      : `${edge.target_node_id}|${edge.source_node_id}`;
+    const cls = edge.is_closed ? 'edge-closed' : activeEdges.has(key) ? 'edge-route' : 'edge-open';
+    return `<line class="${cls}" x1="${Number(a.map_x)}" y1="${Number(a.map_y)}" x2="${Number(b.map_x)}" y2="${Number(b.map_y)}" />`;
+  }).join('');
+  const nodeDots = state.nodes.map((node) => {
+    const isStart = node.id === plan.startNodeId;
+    const stopNums = stopNumbersByNode.get(node.id);
+    const cls = isStart ? 'node-start' : stopNums ? 'node-stop' : 'node-plain';
+    const label = stopNums ? stopNums.join(',') : isStart ? 'S' : '';
+    return `<g>
+      <circle class="${cls}" cx="${Number(node.map_x)}" cy="${Number(node.map_y)}" r="${stopNums || isStart ? 13 : 6}" />
+      ${label ? `<text class="node-badge-text" x="${Number(node.map_x)}" y="${Number(node.map_y) + 4}" text-anchor="middle">${esc(label)}</text>` : ''}
+      <text class="node-label" x="${Number(node.map_x)}" y="${Number(node.map_y) + (stopNums || isStart ? 27 : 18)}" text-anchor="middle">${esc(node.name)}</text>
+    </g>`;
+  }).join('');
+  return `<div class="route-map-wrap">
+    <svg class="route-map" viewBox="0 0 800 420" role="img" aria-label="Schematic road network and planned repair route">
+      ${edgeLines}
+      ${nodeDots}
+    </svg>
+    <div class="route-legend">
+      <span><i class="legend-dot legend-start"></i> Start location (S)</span>
+      <span><i class="legend-dot legend-stop"></i> Repair stop (#)</span>
+      <span><i class="legend-line legend-route"></i> Planned shortest route</span>
+      <span><i class="legend-line legend-closed"></i> Closed road</span>
+    </div>
+  </div>`;
+}
+function renderPlan(plan, container = $('#plan-result'), includeExtras = false) {
+  const result = container;
   const selected = plan.selectedReports || [];
-  const items = selected.length ? selected.map((item) =>
-    `<div class="plan-item"><span>${esc(item.title)} <small>· ${esc(item.locationName || item.nodeId)}</small></span><strong>${money(item.estimatedCost)}</strong></div>`).join('') : '<p>No open reports fit the budget and available hours.</p>';
-  result.innerHTML = `<h3>Suggested repair plan</h3>
-    <p>Selected ${selected.length} job(s), costing ${money(plan.totalCost)} out of ${money(plan.budget)}. Estimated repair work: ${Number(plan.totalHours || 0)} of ${Number(plan.maxCrewHours || 0)} hours. Route distance: ${Number(plan.totalDistanceKm || 0).toFixed(1)} km.</p>
-    <div class="plan-items">${items}</div>`;
+  const skipped = plan.skippedReports || [];
+  const reasonLabels = {
+    'unreachable': 'Unreachable',
+    'exceeds-budget-and-hours': 'Over budget & hours',
+    'exceeds-budget': 'Over budget',
+    'exceeds-hours': 'Over hours',
+    'lower-priority-tradeoff': 'Priority trade-off'
+  };
+  const methodLabel = plan.routeMethod === 'held-karp-exact'
+    ? 'Held-Karp exact order'
+    : 'Nearest-neighbour heuristic';
+  const routeChain = (plan.routeNodes || []).map((n) => esc(n.name)).join(' → ');
+  const selectedHtml = selected.length ? selected.map((item, idx) =>
+    `<div class="plan-item">
+      <div class="plan-item-main">
+        <span class="stop-pill">${Number(item.stopNumber || idx + 1)}</span>
+        <div><strong>${esc(item.title)}</strong><small>${esc(item.locationName || item.nodeId)} · ${esc(item.category)} · Severity ${Number(item.severity || 0)} · Score ${Number(item.priorityScore || 0)}</small></div>
+      </div>
+      <div class="plan-item-nums"><strong>${money(item.estimatedCost)}</strong><small>${Number(item.estimatedHours || 0)} hrs</small></div>
+    </div>`
+  ).join('') : '<p class="plan-empty">No open reports fit inside this budget and crew-hour limit.</p>';
+
+  const skippedHtml = skipped.length ? skipped.map((item) =>
+    `<div class="plan-item plan-item-skipped">
+      <div class="plan-item-main">
+        <span class="reason-pill reason-${esc(item.reasonCode)}">${esc(reasonLabels[item.reasonCode] || 'Skipped')}</span>
+        <div><strong>${esc(item.title)}</strong><small>${esc(item.locationName || item.nodeId)} · ${esc(item.reason)}</small></div>
+      </div>
+      <div class="plan-item-nums"><strong>${money(item.estimatedCost)}</strong><small>${Number(item.estimatedHours || 0)} hrs</small></div>
+    </div>`
+  ).join('') : '<p class="plan-empty">All considered open reports were included in this plan.</p>';
+
+  const omittedNote = Number(plan.candidateReportsOmitted || 0) > 0
+    ? `<p class="plan-footnote">${Number(plan.candidateReportsOmitted)} lower-ranked active report(s) were outside the ${Number(plan.candidateLimit || 50)}-report candidate cap.</p>`
+    : '';
+
+  result.innerHTML = `<div class="plan-summary-grid">
+      <article><span>Budget used</span><strong>${money(plan.totalCost)}</strong><small>${money(plan.budgetRemaining)} left of ${money(plan.budget)}</small></article>
+      <article><span>Repair hours</span><strong>${Number(plan.totalHours || 0)} / ${Number(plan.maxCrewHours || 0)} hrs</strong><small>On-site labour only</small></article>
+      <article><span>Route distance</span><strong>${Number(plan.totalDistanceKm || 0).toFixed(1)} km</strong><small>${esc(methodLabel)}</small></article>
+      <article><span>Urgency score</span><strong>${Number(plan.priorityScore || 0)}</strong><small>${selected.length} selected · ${skipped.length} skipped</small></article>
+    </div>
+    ${includeExtras ? buildRouteSvg(plan) : ''}
+    ${routeChain ? `<p class="route-chain"><strong>Route path:</strong> ${routeChain}</p>` : ''}
+    <div class="plan-columns">
+      <div><h4>Selected repairs (${selected.length})</h4><div class="plan-items">${selectedHtml}</div></div>
+      <div><h4>Skipped repairs (${skipped.length})</h4><div class="plan-items">${skippedHtml}</div></div>
+    </div>
+    ${omittedNote}
+    ${plan.note ? `<p class="plan-footnote">${esc(plan.note)}</p>` : ''}`;
   result.classList.remove('hidden');
 }
 
@@ -308,6 +411,28 @@ $('#load-more-button').addEventListener('click', async (event) => {
   finally { button.disabled = false; }
 });
 $('#refresh-button').addEventListener('click', () => loadPageData());
+$('#demo-planner-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  const params = new URLSearchParams({
+    budget: String(Number(payload.budget)),
+    maxCrewHours: String(Number(payload.maxCrewHours)),
+    startNodeId: String(payload.startNodeId || 'depot')
+  });
+  const button = $('#demo-planner-submit');
+  button.disabled = true;
+  button.textContent = 'Planning…';
+  try {
+    const result = await api('/api/planning/demo?' + params.toString());
+    renderPlan(result, $('#demo-plan-result'), true);
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Run demo plan';
+  }
+});
 $('#planner-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (state.user?.role !== 'admin') return toast('Administrator access required.', true);
@@ -321,7 +446,7 @@ $('#planner-form').addEventListener('submit', async (event) => {
     const result = await api('/api/planning/optimize', {
       method:'POST', body:JSON.stringify(payload)
     });
-    renderPlan(result);
+    renderPlan(result, $('#plan-result'), true);
     toast('Repair plan prepared and saved.');
   } catch (error) { toast(error.message, true); }
   finally { button.disabled = false; button.textContent = 'Prepare repair plan'; }
