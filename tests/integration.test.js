@@ -25,6 +25,7 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
   const password = ('E2E-' + randomUUID() + 'X'.repeat(72)).slice(0, 72);
   let userId = null;
   let reportId = null;
+  let title = null;
   let citizenCookie = null;
   let adminCookie = null;
 
@@ -162,7 +163,7 @@ test('CivicFix API end-to-end against PostgreSQL and MongoDB', { skip: !enabled 
       });
       assert.equal(unauthenticated.response.status, 401);
 
-      const title = 'E2E test report ' + randomUUID();
+      title = 'E2E test report ' + randomUUID();
       // Intentionally send spoofed cost/hours; the server must derive them from category.
       const created = await call('/api/reports', {
         method: 'POST', cookie: citizenCookie,
