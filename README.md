@@ -1,6 +1,6 @@
 # CivicFix — Civic Issue Reporting & Repair Planner
 
-![CI](https://github.com/ujjwal-painuly/civicfix/actions/workflows/ci.yml/badge.svg) ![Node.js](https://img.shields.io/badge/Node.js-20%2B-43853D?logo=node.js&logoColor=white) ![Algorithms](https://img.shields.io/badge/Algorithms-Dijkstra%20%7C%20Knapsack%20DP%20%7C%20Held--Karp-blue)
+![CI](https://github.com/ujjwal-painuly/civicfix/actions/workflows/ci.yml/badge.svg) ![Node.js](https://img.shields.io/badge/Node.js-20.19%2B-43853D?logo=node.js&logoColor=white) ![Algorithms](https://img.shields.io/badge/Algorithms-Dijkstra%20%7C%20Knapsack%20DP%20%7C%20Held--Karp-blue)
 
 > **Live demo:** [Open CivicFix](https://civicfix-7q99.onrender.com) · [API health check](https://civicfix-7q99.onrender.com/api/health). This is the canonical Render URL for this repository; older Render slugs may refer to a different/suspended service. The free service can cold-start after inactivity, so use the manual smoke-check workflow before a demo. CivicFix uses fictional seeded data and is a portfolio project, not an official city service.
 
@@ -94,7 +94,7 @@ The `.env.example` uses a convenience account for local evaluation:
 - Email: `admin@civicfix.local`
 - Password: `CivicFixDemo!2026`
 
-**Local demo only. Do not deploy these credentials.** Change `ADMIN_PASSWORD`, change `JWT_SECRET`, and use managed databases before any public deployment. The seed command updates that local admin account's password from the environment on each run. Ordinary sign-ups get the `citizen` role; public registration cannot assign admin privileges.
+**Local demo only. Do not deploy these credentials.** Change `ADMIN_PASSWORD`, change `JWT_SECRET`, and use managed databases before any public deployment. The seed command compares the configured password against the stored hash and only updates `password_hash` (and increments `token_version`, revoking old admin sessions) when the password actually changes. Ordinary sign-ups get the `citizen` role; public registration cannot assign admin privileges.
 
 ## Tests
 
@@ -104,10 +104,17 @@ The fast algorithm suite runs without databases and includes randomized property
 npm test
 ```
 
-The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. Run it with both databases available and environment variables configured:
+The integration suite exercises the actual Express API against PostgreSQL and MongoDB: registration, duplicate email handling, login/session identity, pagination, persisted report creation, CSRF checks, role guards, road closures, repair planning and history, plus token-version revocation. Because `tests/integration.test.js` does not load `.env` before checking its skip condition, it skips unless `RUN_DB_INTEGRATION=1`, `DATABASE_URL`, `MONGO_URI`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` are set in your shell environment (with `JWT_SECRET` also available via `.env` or the shell):
 
 ```bash
 npm run db:seed
+RUN_DB_INTEGRATION=1 npm run test:integration
+```
+
+PowerShell:
+```powershell
+npm run db:seed
+$env:RUN_DB_INTEGRATION = '1'
 npm run test:integration
 ```
 
@@ -153,6 +160,7 @@ civicfix/
 │   ├── routes/             # REST endpoints
 │   ├── services/           # Dijkstra, knapsack DP, route ordering
 │   ├── app.js
+│   ├── config.js           # Environment variable loading and validation
 │   └── server.js
 ├── tests/                  # Unit/property and database API integration tests
 ├── scripts/                # On-demand live deployment smoke check
